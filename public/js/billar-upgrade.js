@@ -150,11 +150,36 @@
             }
         });
 
-        // 4. MALE VOICE TURN ANNOUNCER ("Turno de ...")
+        // 4. MALE VOICE ANNOUNCER (Points + spaced "Tira <nombre>")
         let voiceEnabled = true;
         let selectedVoice = null;
         let lastAnnouncedTurn = null;
+        let lastScores = {
+            player: (STATE.scores && STATE.scores.player) || 0,
+            ai: (STATE.scores && STATE.scores.ai) || 0
+        };
         let audioUnlocked = false;
+        let pendingTurnTimer = null;
+        let voiceAnnouncementBusy = false;
+        let voiceBusySafetyTimer = null;
+        let pendingAIShot = null;
+
+        function setVoiceBusy(busy) {
+            voiceAnnouncementBusy = busy;
+            if (voiceBusySafetyTimer) {
+                clearTimeout(voiceBusySafetyTimer);
+                voiceBusySafetyTimer = null;
+            }
+            if (busy) {
+                voiceBusySafetyTimer = setTimeout(() => {
+                    setVoiceBusy(false);
+                }, 4500);
+            } else if (pendingAIShot) {
+                const fn = pendingAIShot;
+                pendingAIShot = null;
+                setTimeout(fn, 220);
+            }
+        }
 
         function pickMaleSpanishVoice() {
             if (!('speechSynthesis' in window)) return null;
@@ -183,22 +208,158 @@
             return STATE.aiName || STATE.opponentName || 'Contrario';
         }
 
-        function announceTurn(turn) {
-            if (!voiceEnabled || !audioUnlocked || !('speechSynthesis' in window)) return;
-            if (STATE.gameMode !== 'carambola' && STATE.gameMode !== 'casin') return;
-
-            const name = getActiveSpeakerName(turn);
-            if (!name) return;
-
-            window.speechSynthesis.cancel();
-            // const utter = new SpeechSynthesisUtterance(`Turno de ${name}`);
-			const utter = new SpeechSynthesisUtterance(name);
+        function speakPhrase(text, onDone) {
+            if (!voiceEnabled || !audioUnlocked || !('speechSynthesis' in window) || !text) {
+                if (onDone) onDone();
+                return;
+            }
+            if (window.speechSynthesis.speaking) {
+                window.speechSynthesis.cancel();
+            }
+            const utter = new SpeechSynthesisUtterance(text);
             utter.lang = selectedVoice ? selectedVoice.lang : 'es-UY';
             if (selectedVoice) utter.voice = selectedVoice;
             utter.pitch = 0.78;
             utter.rate = 0.96;
             utter.volume = 1.0;
+
+            let finished = false;
+            const done = () => {
+                if (finished) return;
+                finished = true;
+                if (onDone) onDone();
+            };
+            utter.onend = done;
+            utter.onerror = done;
+            // Safety fallback in case onend doesn't fire on some browsers
+            setTimeout(done, Math.max(1200, text.length * 90));
+
             window.speechSynthesis.speak(utter);
+        }
+
+        function announceTurn(turn) {
+            if (!voiceEnabled || !audioUnlocked || !('speechSynthesis' in window)) {
+                setVoiceBusy(false);
+                return;
+            }
+            if (STATE.gameMode !== 'carambola' && STATE.gameMode !== 'casin') {
+                setVoiceBusy(false);
+                return;
+            }
+
+            const name = getActiveSpeakerName(turn);
+            if (!name) {
+                setVoiceBusy(false);
+                return;
+            }
+
+            setVoiceBusy(true);
+            speakPhrase(`Tira ${name}`, () => {
+                setVoiceBusy(false);
+            });
+        }
+
+        function announcePointsAndTurn(pointsText, nextTurn) {
+            if (pendingTurnTimer) {
+                clearTimeout(pendingTurnTimer);
+                pendingTurnTimer = null;
+            }
+            if (!voiceEnabled || !audioUnlocked || !('speechSynthesis' in window)) {
+                setVoiceBusy(false);
+                return;
+            }
+            setVoiceBusy(true);
+            speakPhrase(pointsText, () => {
+                if (!nextTurn) {
+                    setVoiceBusy(false);
+                    return;
+                }
+                // Space out "Tira <nombre>" by 750ms after points for clarity
+                pendingTurnTimer = setTimeout(() => {
+                    pendingTurnTimer = null;
+                    announceTurn(nextTurn);
+                }, 750);
+            });
+        }
+
+        function checkAndAnnounceTurnChange() {
+            if (STATE.isInstantReplay || STATE.trickDemoRunning) return;
+            if (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin') {
+                const pScore = (STATE.scores && STATE.scores.player) || 0;
+                const aScore = (STATE.scores && STATE.scores.ai) || 0;
+
+                // Detect table reset (scores went down) -> sync silently
+                if (pScore < lastScores.player || aScore < lastScores.ai) {
+                    lastScores.player = pScore;
+                    lastScores.ai = aScore;
+                }
+
+                const pDelta = pScore - lastScores.player;
+                const aDelta = aScore - lastScores.ai;
+                const turnChanged = STATE.currentTurn && STATE.currentTurn !== lastAnnouncedTurn;
+
+                if (pDelta > 0 || aDelta > 0) {
+                    lastScores.player = pScore;
+                    lastScores.ai = aScore;
+                    lastAnnouncedTurn = STATE.currentTurn;
+
+                    const parts = [];
+                    if (pDelta > 0) {
+                        const pName = getActiveSpeakerName('player');
+                        parts.push(`${pDelta === 1 ? 'un punto' : pDelta + ' puntos'} para ${pName}`);
+                    }
+                    if (aDelta > 0) {
+                        const aName = getActiveSpeakerName('ai');
+                        parts.push(`${aDelta === 1 ? 'un punto' : aDelta + ' puntos'} para ${aName}`);
+                    }
+                    announcePointsAndTurn(parts.join('. '), STATE.currentTurn);
+                } else if (turnChanged) {
+                    lastAnnouncedTurn = STATE.currentTurn;
+                    announceTurn(STATE.currentTurn);
+                }
+            } else {
+                lastAnnouncedTurn = null;
+                lastScores.player = 0;
+                lastScores.ai = 0;
+            }
+        }
+
+        // Hook finishTurn so announcement starts IMMEDIATELY (no 250ms lag)
+        if (typeof window.finishTurn === 'function' && !window.finishTurn._voiceWrapped) {
+            const origFinishTurn = window.finishTurn;
+            window.finishTurn = function () {
+                const res = origFinishTurn.apply(this, arguments);
+                checkAndAnnounceTurnChange();
+                return res;
+            };
+            window.finishTurn._voiceWrapped = true;
+        }
+
+        // Hook executeShotForce so AI waits until points + "Tira <AI>" finishes speaking
+        if (typeof window.executeShotForce === 'function' && !window.executeShotForce._voiceWrapped) {
+            const origExecuteShotForce = window.executeShotForce;
+            window.executeShotForce = function () {
+                const args = arguments;
+                const isLiveAIShot =
+                    STATE.currentTurn === 'ai' &&
+                    !STATE.trickDemoRunning &&
+                    !STATE.isInstantReplay &&
+                    (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin');
+
+                if (isLiveAIShot) {
+                    checkAndAnnounceTurnChange();
+                    if (voiceAnnouncementBusy) {
+                        pendingAIShot = () => {
+                            if (STATE.currentTurn === 'ai' && !STATE.shotInProgress && !STATE.trickDemoRunning) {
+                                origExecuteShotForce.apply(this, args);
+                            }
+                        };
+                        return;
+                    }
+                }
+                return origExecuteShotForce.apply(this, args);
+            };
+            window.executeShotForce._voiceWrapped = true;
         }
 
         window.addEventListener('pointerdown', () => {
@@ -225,6 +386,7 @@
             voiceBtn.style.opacity = voiceEnabled ? '1' : '0.5';
             if (!voiceEnabled && 'speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
+                setVoiceBusy(false);
             }
         });
         if (vcrGroup) {
@@ -254,6 +416,8 @@
 
         // 6. CUE UNLOCK ON REINICIAR / MODE SWITCH (leaves Trucos auto-demo untouched)
         function forceUnlockCueState() {
+            pendingAIShot = null;
+            setVoiceBusy(false);
             STATE.trickDemoRunning = false;
             STATE.isInstantReplay = false;
             STATE.preReplaySnapshot = null;
@@ -285,17 +449,8 @@
         // SINGLE LIGHTWEIGHT 250ms TICKER (handles Rail Spacer, Voice Announcer, & Stuck-Cue Watchdog)
         let stillTicks = 0;
         setInterval(() => {
-            // A) Voice turn announcer
-            if (!STATE.isInstantReplay && !STATE.trickDemoRunning) {
-                if (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin') {
-                    if (STATE.currentTurn && STATE.currentTurn !== lastAnnouncedTurn) {
-                        lastAnnouncedTurn = STATE.currentTurn;
-                        announceTurn(STATE.currentTurn);
-                    }
-                } else {
-                    lastAnnouncedTurn = null;
-                }
-            }
+            // A) Voice points + spaced turn announcer (backup ticker)
+            checkAndAnnounceTurnChange();
 
             // B) Rail spacer button visibility
             const canUseSpacer =
