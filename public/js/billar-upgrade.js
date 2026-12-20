@@ -1,5 +1,5 @@
 /* =========================================================
-   BAR EL TURISTA v0.1.0.11 — Complete All-in-One Upgrade
+   BAR EL TURISTA v0.1.0.12 — Complete All-in-One Upgrade
    1. Full-Width Widescreen Floor & Max Table Size
    2. Separador de Banda (Rail Spacer Tool)
    3. Male Voice Turn Announcer
@@ -7,6 +7,8 @@
    5. Disappearing Cue Watchdog & Reiniciar Unlock
    6. Official 5-Spot Carambola Markings + Faint Salida Line
    7. Uniform Deep-Green Felt (no gradient / no color banding)
+   8. Simplified Rules Modal (Carambola & Casín — ES / EN)
+   9. Auto-Fullscreen on First Click + Fullscreen Toggle (⛶)
    ========================================================= */
 
 (function () {
@@ -79,6 +81,10 @@
         resizeCanvasDisplay();
         setTimeout(resizeCanvasDisplay, 200);
         window.addEventListener('resize', resizeCanvasDisplay);
+        document.addEventListener('fullscreenchange', () => {
+            setTimeout(resizeCanvasDisplay, 80);
+            setTimeout(resizeCanvasDisplay, 250);
+        });
 
         // 3. SEPARADOR DE BANDA (Rail Spacer Tool)
         const btn = document.createElement('button');
@@ -249,6 +255,8 @@
             }
         }, 180);
 
+        const vcrGroup = document.querySelector('.vcr-group');
+
         const voiceBtn = document.createElement('button');
         voiceBtn.id = 'btn-voice-toggle';
         voiceBtn.type = 'button';
@@ -263,7 +271,6 @@
                 window.speechSynthesis.cancel();
             }
         });
-        const vcrGroup = document.querySelector('.vcr-group');
         if (vcrGroup) {
             vcrGroup.appendChild(voiceBtn);
         } else {
@@ -462,6 +469,301 @@
             };
 
             ctx._flatFeltWrapped = true;
+        }
+
+        // 9. SIMPLIFIED BILINGUAL RULES MODAL (CARAMBOLA & CASÍN — ES / EN)
+        const rulesStyle = document.createElement('style');
+        rulesStyle.textContent = `
+            #bt-rules-overlay {
+                position: fixed;
+                inset: 0;
+                z-index: 2000;
+                background: rgba(10, 5, 2, 0.78);
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 16px;
+                font-family: Inter, system-ui, -apple-system, sans-serif;
+            }
+            #bt-rules-modal {
+                background: linear-gradient(180deg, #24140a 0%, #150b05 100%);
+                border: 2px solid #c9a14a;
+                border-radius: 10px;
+                width: min(640px, 95vw);
+                max-height: 86vh;
+                display: flex;
+                flex-direction: column;
+                color: #f3e6cc;
+                box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85);
+                overflow: hidden;
+            }
+            .bt-rules-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 12px 16px;
+                border-bottom: 1px solid rgba(201, 161, 74, 0.35);
+                background: rgba(0, 0, 0, 0.3);
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+            .bt-rules-title {
+                font-size: 15px;
+                font-weight: 800;
+                color: #f5d27a;
+                letter-spacing: 0.4px;
+            }
+            .bt-rules-controls {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .bt-pill-group {
+                display: inline-flex;
+                background: #0d0603;
+                border: 1px solid rgba(201, 161, 74, 0.45);
+                border-radius: 6px;
+                overflow: hidden;
+            }
+            .bt-pill {
+                background: transparent;
+                color: #c8b596;
+                border: none;
+                padding: 5px 10px;
+                font-size: 12px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+            .bt-pill.active {
+                background: #c9a14a;
+                color: #160a04;
+            }
+            .bt-close-btn {
+                background: #3a1a0e;
+                color: #f5d27a;
+                border: 1px solid rgba(201, 161, 74, 0.5);
+                border-radius: 6px;
+                padding: 4px 10px;
+                font-size: 14px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+            .bt-close-btn:hover { background: #5a2614; }
+            .bt-rules-body {
+                padding: 16px 20px;
+                overflow-y: auto;
+                font-size: 13.5px;
+                line-height: 1.55;
+            }
+            .bt-rules-body h3 {
+                margin: 0 0 10px 0;
+                color: #f5d27a;
+                font-size: 16px;
+            }
+            .bt-rules-body ul {
+                margin: 0 0 12px 0;
+                padding-left: 18px;
+            }
+            .bt-rules-body li {
+                margin-bottom: 7px;
+            }
+            .bt-rules-note {
+                background: rgba(201, 161, 74, 0.12);
+                border-left: 3px solid #c9a14a;
+                padding: 8px 12px;
+                border-radius: 4px;
+                font-size: 12.5px;
+                color: #e6d3ad;
+                margin-top: 8px;
+            }
+        `;
+        document.head.appendChild(rulesStyle);
+
+        const RULES_CONTENT = {
+            carambola: {
+                es: `
+                    <h3>🎱 Carambola (Billar Francés) — Reglas Simples</h3>
+                    <ul>
+                        <li><strong>Objetivo:</strong> En una mesa sin troneras con 3 bolas (Blanca, Amarilla y Roja), debés golpear tu bola para que toque a las <strong>otras dos bolas</strong> en el mismo tiro.</li>
+                        <li><strong>Puntaje:</strong> Cada carambola vale <strong>1 punto</strong> y te permite <strong>seguir tirando</strong>. Si fallás, pasa el turno al contrario.</li>
+                        <li><strong>Las 5 moscas (marcas):</strong> La línea de salida tiene 3 puntos a la derecha, 1 en el centro y 1 a la izquierda para colocar las bolas al inicio.</li>
+                        <li><strong>Bola pegada a la banda:</strong> Si tu bola queda muy cerca de la banda, aparece el botón <em>📏 Separar de Banda</em> para despegarla y tacar cómodo.</li>
+                    </ul>
+                    <div class="bt-rules-note"><strong>Consejo de El Turista:</strong> Usá el selector de <em>Efecto</em> (izquierda) y jugá suave para dejar las bolas juntas y encadenar rachas.</div>
+                `,
+                en: `
+                    <h3>🎱 Carom Billiards (Carambola) — Simple Rules</h3>
+                    <ul>
+                        <li><strong>Objective:</strong> Played on a pocketless table with 3 balls (White, Yellow, and Red). Strike your cue ball so it hits <strong>both other balls</strong> in a single shot.</li>
+                        <li><strong>Scoring:</strong> Each carom scores <strong>1 point</strong> and lets you <strong>keep shooting</strong>. If you miss, your opponent takes their turn.</li>
+                        <li><strong>Table Spots:</strong> The 5 felt spots (3 on the right break line, 1 center, 1 left) mark official starting positions.</li>
+                        <li><strong>Frozen to the Rail:</strong> When your cue ball rests too close to a cushion, click <em>📏 Separar de Banda</em> to nudge it cleanly off the rail for a fair stroke.</li>
+                    </ul>
+                    <div class="bt-rules-note"><strong>Bar Tip:</strong> Use the <em>Spin (Efecto)</em> control on the left and play softly to keep the balls grouped for runs.</div>
+                `
+            },
+            casin: {
+                es: `
+                    <h3>🎳 Casín (5 Quillas / Billar Uruguayo) — Reglas Simples</h3>
+                    <ul>
+                        <li><strong>Objetivo:</strong> Tu bola debe golpear <strong>primero a la bola del contrario</strong>. Después del choque, la bola contraria (o la bola roja) debe derribar los <strong>5 palitos (quillas)</strong> del centro o hacer carambola.</li>
+                        <li><strong>Turnos:</strong> Se alterna <strong>un solo tiro por jugador</strong> (aunque sumes puntos, siempre tira el otro).</li>
+                        <li><strong>Puntaje:</strong>
+                            <br>• Cada palito blanco: <strong>2 puntos</strong>
+                            <br>• Palito rojo (con otros palitos): <strong>4 puntos</strong>
+                            <br>• Palito rojo solo (sin tirar blancos): <strong>10 puntos</strong>
+                            <br>• Casín (tu bola toca a la contraria y luego a la roja): <strong>3 o 4 puntos</strong>
+                        </li>
+                        <li><strong>Faltas (puntos para el rival):</strong> No tocar la bola contraria primero, o derribar palitos directamente con tu propia bola antes de tocar la contraria.</li>
+                    </ul>
+                    <div class="bt-rules-note"><strong>Regla de oro:</strong> Nunca le pegues directo a los palitos con tu bola—mandá la bola del rival hacia el castillo.</div>
+                `,
+                en: `
+                    <h3>🎳 Casín (5-Pin Billiards) — Simple Rules</h3>
+                    <ul>
+                        <li><strong>Objective:</strong> Your cue ball must hit your <strong>opponent's ball first</strong>. After contact, the opponent's ball (or the red ball) knocks down the <strong>5 center pins</strong> or scores a carom.</li>
+                        <li><strong>Alternating Turns:</strong> Players always alternate <strong>one shot each</strong>, even after scoring.</li>
+                        <li><strong>Scoring:</strong>
+                            <br>• Each white pin: <strong>2 points</strong>
+                            <br>• Red center pin (with other pins): <strong>4 points</strong>
+                            <br>• Red center pin alone: <strong>10 points</strong>
+                            <br>• Carom (hitting opponent's ball then the red ball): <strong>3–4 points</strong>
+                        </li>
+                        <li><strong>Fouls (points awarded to opponent):</strong> Failing to hit the opponent's ball first, or knocking down pins directly with your own cue ball.</li>
+                    </ul>
+                    <div class="bt-rules-note"><strong>Golden Rule:</strong> Never shoot directly at the pins—drive your opponent's ball into the 5-pin castle.</div>
+                `
+            }
+        };
+
+        const overlay = document.createElement('div');
+        overlay.id = 'bt-rules-overlay';
+        overlay.innerHTML = `
+            <div id="bt-rules-modal" role="dialog" aria-modal="true">
+                <div class="bt-rules-head">
+                    <span class="bt-rules-title">📖 BAR EL TURISTA — REGLAS / RULES</span>
+                    <div class="bt-rules-controls">
+                        <div class="bt-pill-group">
+                            <button type="button" class="bt-pill active" data-game="carambola">Carambola</button>
+                            <button type="button" class="bt-pill" data-game="casin">Casín</button>
+                        </div>
+                        <div class="bt-pill-group">
+                            <button type="button" class="bt-pill active" data-lang="es">ES</button>
+                            <button type="button" class="bt-pill" data-lang="en">EN</button>
+                        </div>
+                        <button type="button" class="bt-close-btn" id="bt-rules-close" title="Cerrar / Close">✕</button>
+                    </div>
+                </div>
+                <div class="bt-rules-body" id="bt-rules-body"></div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+
+        let rulesGame = 'carambola';
+        let rulesLang = 'es';
+
+        function renderRules() {
+            const body = document.getElementById('bt-rules-body');
+            if (body) body.innerHTML = RULES_CONTENT[rulesGame][rulesLang];
+            overlay.querySelectorAll('[data-game]').forEach(el => {
+                el.classList.toggle('active', el.dataset.game === rulesGame);
+            });
+            overlay.querySelectorAll('[data-lang]').forEach(el => {
+                el.classList.toggle('active', el.dataset.lang === rulesLang);
+            });
+        }
+
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay || e.target.id === 'bt-rules-close') {
+                overlay.style.display = 'none';
+                return;
+            }
+            const gBtn = e.target.closest('[data-game]');
+            if (gBtn) {
+                rulesGame = gBtn.dataset.game;
+                renderRules();
+                return;
+            }
+            const lBtn = e.target.closest('[data-lang]');
+            if (lBtn) {
+                rulesLang = lBtn.dataset.lang;
+                renderRules();
+            }
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && overlay.style.display === 'flex') {
+                overlay.style.display = 'none';
+            }
+        });
+
+        const rulesBtn = document.createElement('button');
+        rulesBtn.id = 'btn-rules-modal';
+        rulesBtn.type = 'button';
+        rulesBtn.className = 'btn-mode';
+        rulesBtn.textContent = '📖 Reglas';
+        rulesBtn.title = 'Reglas simples (Español / English)';
+        rulesBtn.addEventListener('click', () => {
+            rulesGame = (STATE.gameMode === 'casin') ? 'casin' : 'carambola';
+            renderRules();
+            overlay.style.display = 'flex';
+        });
+
+        // 10. AUTO-FULLSCREEN ON FIRST CLICK + FULLSCREEN TOGGLE BUTTON (⛶)
+        let userExitedFullscreen = false;
+        let autoFsAttempted = false;
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                userExitedFullscreen = false;
+                const el = document.documentElement;
+                if (el.requestFullscreen) {
+                    el.requestFullscreen().catch(() => {});
+                }
+            } else {
+                userExitedFullscreen = true;
+                if (document.exitFullscreen) {
+                    document.exitFullscreen().catch(() => {});
+                }
+            }
+        }
+
+        const fsBtn = document.createElement('button');
+        fsBtn.id = 'btn-fullscreen-toggle';
+        fsBtn.type = 'button';
+        fsBtn.className = 'btn-mode';
+        fsBtn.textContent = '⛶';
+        fsBtn.title = 'Pantalla completa / Fullscreen';
+        fsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            autoFsAttempted = true;
+            toggleFullscreen();
+        });
+
+        document.addEventListener('fullscreenchange', () => {
+            fsBtn.textContent = document.fullscreenElement ? '🗗' : '⛶';
+            fsBtn.title = document.fullscreenElement ? 'Salir de pantalla completa / Exit Fullscreen' : 'Pantalla completa / Fullscreen';
+        });
+
+        // Browsers require a user gesture to enter fullscreen: trigger automatically on first click
+        window.addEventListener('pointerdown', (e) => {
+            if (autoFsAttempted || userExitedFullscreen || document.fullscreenElement) return;
+            if (e.target && e.target.closest && e.target.closest('#btn-fullscreen-toggle')) return;
+            autoFsAttempted = true;
+            const el = document.documentElement;
+            if (el.requestFullscreen) {
+                el.requestFullscreen().catch(() => {});
+            }
+        }, { capture: true });
+
+        if (vcrGroup) {
+            vcrGroup.appendChild(rulesBtn);
+            vcrGroup.appendChild(fsBtn);
+        } else {
+            rulesBtn.style.cssText = 'position:fixed;bottom:58px;right:54px;z-index:950;';
+            fsBtn.style.cssText = 'position:fixed;bottom:58px;right:126px;z-index:950;';
+            document.body.appendChild(rulesBtn);
+            document.body.appendChild(fsBtn);
         }
     }
 
