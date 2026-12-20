@@ -1103,22 +1103,11 @@ function draw() {
     // Cushion & felt
     ctx.fillStyle = '#113321';
     ctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL - 3, TABLE.OFFSET_Y + TABLE.RAIL - 3, TABLE.PLAY_W + 6, TABLE.PLAY_H + 6);
-    ctx.fillStyle = '#145939';
+    ctx.fillStyle = '#114f31';
     ctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, TABLE.PLAY_W, TABLE.PLAY_H);
     ctx.strokeStyle = 'rgba(0,0,0,0.35)';
     ctx.lineWidth = 3;
     ctx.strokeRect(TABLE.OFFSET_X + TABLE.RAIL + 1.5, TABLE.OFFSET_Y + TABLE.RAIL + 1.5, TABLE.PLAY_W - 3, TABLE.PLAY_H - 3);
-
-// 3D overhead bar-lamp spotlight & inner cushion depth shadow
-    const lampGrad = ctx.createRadialGradient(
-        TABLE.OFFSET_X + TABLE.WIDTH / 2, TABLE.OFFSET_Y + TABLE.HEIGHT / 2, 40,
-        TABLE.OFFSET_X + TABLE.WIDTH / 2, TABLE.OFFSET_Y + TABLE.HEIGHT / 2, TABLE.WIDTH * 0.58
-    );
-    lampGrad.addColorStop(0, 'rgba(255, 248, 210, 0.14)');
-    lampGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0)');
-    lampGrad.addColorStop(1, 'rgba(0, 0, 0, 0.34)');
-    ctx.fillStyle = lampGrad;
-    ctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, TABLE.PLAY_W, TABLE.PLAY_H);
 
     // 3D beveled top/left cushion lip
     ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
@@ -1332,16 +1321,37 @@ function draw() {
     requestAnimationFrame(loop);
 } */
 
-function loop() {
+let lastFrameTime = null;
+let substepAccumulator = 0;
+
+function loop(timestamp) {
+    if (typeof timestamp !== 'number') {
+        requestAnimationFrame(loop);
+        return;
+    }
+
+    if (lastFrameTime === null) lastFrameTime = timestamp;
+    // Clamp dt to 100ms max so tab-switching never causes a physics jump
+    const dt = Math.min(0.1, Math.max(0, (timestamp - lastFrameTime) / 1000));
+    lastFrameTime = timestamp;
+
     if (!STATE.isPaused) {
         if (STATE.isCharging) {
-            STATE.power = Math.min(STATE.power + 0.45, STATE.maxPower);
+            // 27 power units/sec = exact 60 FPS equivalent of 0.45/frame on every monitor
+            STATE.power = Math.min(STATE.power + 27 * dt, STATE.maxPower);
             document.getElementById('power-fill').style.width = `${(STATE.power / STATE.maxPower) * 100}%`;
         }
 
-        // 4x sub-stepping at normal speed; 1 substep per frame in Slow Motion (exact 0.25x speed, identical physics)
+        // Fixed-timestep physics accumulator: locked to 60 Hz * 4 substeps (240 substeps/sec at 100% speed)
+        // Guarantees identical real-world ball speed on 30 FPS laptops, 60 Hz desktops, and 144 Hz monitors
         const SUBSTEPS = 4;
-        const stepsThisFrame = Math.max(1, Math.round(SUBSTEPS * (STATE.motionSpeed || 1)));
+        const BASE_SUBSTEPS_PER_SEC = 60 * SUBSTEPS;
+        const speed = STATE.motionSpeed || 1;
+
+        substepAccumulator += dt * BASE_SUBSTEPS_PER_SEC * speed;
+        const stepsThisFrame = Math.min(24, Math.floor(substepAccumulator));
+        substepAccumulator -= stepsThisFrame;
+
         for (let s = 0; s < stepsThisFrame; s++) {
             STATE.balls.forEach(b => b.update(SUBSTEPS));
             resolveBallCollisions();
@@ -1349,8 +1359,11 @@ function loop() {
         }
 
         if (STATE.shotInProgress && !isMoving()) {
+            substepAccumulator = 0;
             finishTurn();
         }
+    } else {
+        substepAccumulator = 0;
     }
 
     draw();
@@ -1647,4 +1660,4 @@ syncBallColorDropdown();
 populatePlayerSelect();
 populateOpponentSelect();
 resetTable();
-loop();
+requestAnimationFrame(loop);
