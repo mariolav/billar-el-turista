@@ -1,0 +1,95 @@
+/* =========================================================
+   BAR EL TURISTA — Full-Viewport & Ergonomic Cue Upgrade
+   Drop-in stylesheet: link at the end of <head> in index.html
+   ========================================================= */
+
+html, body {
+    height: 100vh;
+    width: 100vw;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Make the main play area expand to fill the full screen height & width */
+.game-container,
+.main-layout,
+main {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    min-height: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 12px !important;
+    padding: 6px 14px !important;
+    box-sizing: border-box !important;
+}
+
+/* Scale the table canvas to use the full viewport while keeping aspect ratio */
+.table-wrapper,
+.canvas-container,
+#table-container {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+}
+
+canvas#billiardCanvas,
+canvas#gameCanvas,
+canvas {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100vh - 138px) !important;
+    object-fit: contain !important;
+    display: block !important;
+}
+
+/* Keep side panels compact so the table gets maximum width */
+.side-panel,
+.left-panel,
+.right-panel {
+    flex: 0 0 155px !important;
+    width: 155px !important;
+}
+
+/* Rail Spacer Tool ("Separador de Banda") button */
+#btn-rail-spacer {
+    position: fixed;
+    bottom: 62px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 950;
+    background: linear-gradient(180deg, #d4af37 0%, #9a7418 100%);
+    color: #170c06;
+    border: 2px solid #fff2b2;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-family: Inter, system-ui, sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+    display: none;
+    align-items: center;
+    gap: 6px;
+    transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+#btn-rail-spacer:hover {
+    filter: brightness(1.12);
+    transform: translateX(-50%) scale(1.03);
+}
+
+#btn-rail-spacer:active {
+    transform: translateX(-50%) scale(0.97);
+}
