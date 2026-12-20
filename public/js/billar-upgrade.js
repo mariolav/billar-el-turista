@@ -5,7 +5,7 @@
    2. Full-Width Widescreen Floor & Max Table Size
    3. Separador de Banda (Rail Spacer Tool)
    4. Male Voice Turn Announcer
-   5. Default Speed 75%
+   5. Default Speed 100%
    6. Cue Watchdog & Reiniciar Unlock (Trucos-safe)
    7. Simplified Rules Modal (Carambola & Casín — ES / EN)
    8. Auto-Fullscreen on First Click + Toggle (⛶)
@@ -233,8 +233,8 @@
             document.body.appendChild(voiceBtn);
         }
 
-        // 5. DEFAULT VELOCIDAD TO 75% ON LOAD
-        function setDefaultSpeed75() {
+        // 5. DEFAULT VELOCIDAD TO 100% ON LOAD (user can lower anytime)
+        function setDefaultSpeed100() {
             const sliders = Array.from(document.querySelectorAll('header input[type="range"], input[type="range"]'));
             const velSlider = sliders.find(el =>
                 /vel|speed/i.test(el.id + ' ' + el.name + ' ' + (el.title || '') + ' ' + (el.getAttribute('oninput') || ''))
@@ -242,14 +242,14 @@
 
             if (velSlider) {
                 const maxVal = parseFloat(velSlider.max) || 100;
-                velSlider.value = maxVal <= 2 ? 0.75 : 75;
+                velSlider.value = maxVal <= 2 ? 1.0 : 100;
                 velSlider.dispatchEvent(new Event('input', { bubbles: true }));
                 velSlider.dispatchEvent(new Event('change', { bubbles: true }));
             }
-            if (typeof STATE.motionSpeed !== 'undefined') STATE.motionSpeed = 0.75;
+            if (typeof STATE.motionSpeed !== 'undefined') STATE.motionSpeed = 1.0;
         }
-        setDefaultSpeed75();
-        setTimeout(setDefaultSpeed75, 150);
+        setDefaultSpeed100();
+        setTimeout(setDefaultSpeed100, 150);
 
         // 6. CUE UNLOCK ON REINICIAR / MODE SWITCH (leaves Trucos auto-demo untouched)
         function forceUnlockCueState() {
@@ -583,19 +583,177 @@
             overlay.style.display = 'flex';
         });
 
-        // 8. AUTO-FULLSCREEN ON FIRST CLICK + FULLSCREEN TOGGLE BUTTON (⛶)
-        let userExitedFullscreen = false;
-        let autoFsAttempted = false;
+        // 8. START GATE OVERLAY (BLOCKS PLAY UNTIL FULLSCREEN & RESIZE ARE COMPLETE) + TOGGLE (⛶)
+        let playLocked = !document.fullscreenElement;
+
+        // Block keyboard/mouse play actions while start gate is up
+        function blockWhileLocked(e) {
+            if (!playLocked) return;
+            if (e.target && e.target.closest && e.target.closest('#bt-start-gate')) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+        window.addEventListener('mousedown', blockWhileLocked, true);
+        window.addEventListener('mouseup', blockWhileLocked, true);
+        window.addEventListener('touchstart', blockWhileLocked, true);
+        window.addEventListener('keydown', blockWhileLocked, true);
+
+        const gateStyle = document.createElement('style');
+        gateStyle.textContent = `
+            #bt-start-gate {
+                position: fixed;
+                inset: 0;
+                z-index: 3000;
+                background: rgba(14, 7, 3, 0.86);
+                backdrop-filter: blur(4px);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+                font-family: Inter, system-ui, -apple-system, sans-serif;
+            }
+            .bt-gate-card {
+                background: linear-gradient(180deg, #2a170c 0%, #150b05 100%);
+                border: 2px solid #d4af37;
+                border-radius: 12px;
+                padding: 28px 34px;
+                max-width: 440px;
+                width: 92vw;
+                text-align: center;
+                color: #f5e8ce;
+                box-shadow: 0 22px 60px rgba(0, 0, 0, 0.9);
+            }
+            .bt-gate-title {
+                font-size: 24px;
+                font-weight: 900;
+                color: #f5d27a;
+                letter-spacing: 1px;
+                margin: 0 0 6px 0;
+            }
+            .bt-gate-sub {
+                font-size: 13px;
+                color: #d7c099;
+                font-style: italic;
+                margin: 0 0 22px 0;
+            }
+            .bt-gate-btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                width: 100%;
+                padding: 13px 20px;
+                font-size: 15px;
+                font-weight: 800;
+                letter-spacing: 0.5px;
+                color: #170c05;
+                background: linear-gradient(180deg, #f1cf68 0%, #c4972a 100%);
+                border: 2px solid #fff0b8;
+                border-radius: 8px;
+                cursor: pointer;
+                box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+                transition: transform 0.12s ease, filter 0.12s ease;
+            }
+            .bt-gate-btn:hover {
+                filter: brightness(1.08);
+                transform: scale(1.02);
+            }
+            .bt-gate-btn:disabled {
+                opacity: 0.7;
+                cursor: wait;
+                transform: none;
+            }
+            .bt-gate-skip {
+                display: inline-block;
+                margin-top: 14px;
+                background: none;
+                border: none;
+                color: #b79c73;
+                font-size: 12px;
+                text-decoration: underline;
+                cursor: pointer;
+            }
+            .bt-gate-skip:hover { color: #f5d27a; }
+        `;
+        document.head.appendChild(gateStyle);
+
+        const startGate = document.createElement('div');
+        startGate.id = 'bt-start-gate';
+        startGate.innerHTML = `
+            <div class="bt-gate-card">
+                <div class="bt-gate-title">🎱 BAR EL TURISTA</div>
+                <div class="bt-gate-sub">"Juegue suave, que las bolas no son bueyes ni los tacos son picana."</div>
+                <button type="button" class="bt-gate-btn" id="bt-enter-fs">⛶ JUGAR EN PANTALLA COMPLETA</button>
+                <button type="button" class="bt-gate-skip" id="bt-skip-fs">Jugar en ventana normal</button>
+            </div>
+        `;
+
+        function unlockGameAfterLayout() {
+            resizeCanvasDisplay();
+            setTimeout(() => {
+                resizeCanvasDisplay();
+                playLocked = false;
+                if (startGate.parentNode) startGate.remove();
+                audioUnlocked = true;
+                if (STATE.currentTurn && lastAnnouncedTurn === null) {
+                    lastAnnouncedTurn = STATE.currentTurn;
+                    announceTurn(STATE.currentTurn);
+                }
+            }, 180);
+        }
+
+        if (playLocked) {
+            document.body.appendChild(startGate);
+
+            const enterBtn = document.getElementById('bt-enter-fs');
+            const skipBtn = document.getElementById('bt-skip-fs');
+            let finishing = false;
+
+            function finishGate() {
+                if (finishing) return;
+                finishing = true;
+                unlockGameAfterLayout();
+            }
+
+            enterBtn.addEventListener('click', () => {
+                if (finishing) return;
+                enterBtn.disabled = true;
+                enterBtn.textContent = '⏳ Preparando mesa...';
+
+                const el = document.documentElement;
+                if (el.requestFullscreen) {
+                    const onFsReady = () => {
+                        document.removeEventListener('fullscreenchange', onFsReady);
+                        finishGate();
+                    };
+                    document.addEventListener('fullscreenchange', onFsReady);
+                    // Safety fallback if browser declines or takes too long
+                    setTimeout(() => {
+                        document.removeEventListener('fullscreenchange', onFsReady);
+                        finishGate();
+                    }, 900);
+
+                    el.requestFullscreen().catch(() => {
+                        document.removeEventListener('fullscreenchange', onFsReady);
+                        finishGate();
+                    });
+                } else {
+                    finishGate();
+                }
+            });
+
+            skipBtn.addEventListener('click', () => {
+                finishGate();
+            });
+        }
 
         function toggleFullscreen() {
             if (!document.fullscreenElement) {
-                userExitedFullscreen = false;
                 const el = document.documentElement;
                 if (el.requestFullscreen) {
                     el.requestFullscreen().catch(() => {});
                 }
             } else {
-                userExitedFullscreen = true;
                 if (document.exitFullscreen) {
                     document.exitFullscreen().catch(() => {});
                 }
@@ -606,11 +764,10 @@
         fsBtn.id = 'btn-fullscreen-toggle';
         fsBtn.type = 'button';
         fsBtn.className = 'btn-mode';
-        fsBtn.textContent = '⛶';
+        fsBtn.textContent = document.fullscreenElement ? '🗗' : '⛶';
         fsBtn.title = 'Pantalla completa / Fullscreen';
         fsBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            autoFsAttempted = true;
             toggleFullscreen();
         });
 
@@ -618,16 +775,6 @@
             fsBtn.textContent = document.fullscreenElement ? '🗗' : '⛶';
             fsBtn.title = document.fullscreenElement ? 'Salir de pantalla completa / Exit Fullscreen' : 'Pantalla completa / Fullscreen';
         });
-
-        window.addEventListener('pointerdown', (e) => {
-            if (autoFsAttempted || userExitedFullscreen || document.fullscreenElement) return;
-            if (e.target && e.target.closest && e.target.closest('#btn-fullscreen-toggle')) return;
-            autoFsAttempted = true;
-            const el = document.documentElement;
-            if (el.requestFullscreen) {
-                el.requestFullscreen().catch(() => {});
-            }
-        }, { capture: true });
 
         if (vcrGroup) {
             vcrGroup.appendChild(rulesBtn);

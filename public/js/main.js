@@ -1314,8 +1314,8 @@ function loop(timestamp) {
 
     if (!STATE.isPaused) {
         if (STATE.isCharging) {
-            // 27 power units/sec = exact 60 FPS equivalent of 0.45/frame on every monitor
-            STATE.power = Math.min(STATE.power + 27 * dt, STATE.maxPower);
+            // 48 power units/sec — snappy, responsive cue pull-back consistent across all monitors
+            STATE.power = Math.min(STATE.power + 48 * dt, STATE.maxPower);
             document.getElementById('power-fill').style.width = `${(STATE.power / STATE.maxPower) * 100}%`;
         }
 
@@ -1331,11 +1331,12 @@ function loop(timestamp) {
         for (let s = 0; s < stepsThisFrame; s++) {
             STATE.balls.forEach(b => {
                 b.update(SUBSTEPS);
-                // Crisp low-speed rolling friction + clean stop cutoff (eliminates molasses crawl at the end)
+                // Natural two-stage rolling brake: brisk slowdown + smooth "dying roll" settle (no sudden snap)
                 const v = Math.hypot(b.vx, b.vy);
-                if (v > 0 && v < 1.8) {
-                    const newV = v - 0.009;
-                    if (newV <= 0.22) {
+                if (v > 0 && v < 1.6) {
+                    const decel = v > 0.45 ? 0.0055 : 0.0026;
+                    const newV = v - decel;
+                    if (newV <= 0.035) {
                         b.vx = 0;
                         b.vy = 0;
                         b.spinX = 0;
