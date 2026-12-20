@@ -1,0 +1,12 @@
+{
+  "name": "billar-bar-el-turista",
+  "version": "1.0.0",
+  "description": "Billar Uruguayo: Casín y Carambola - Bar El Turista",
+  "main": "index.js",
+  "scripts": {
+    "start": "serve -s public -l 3000"
+  },
+  "dependencies": {
+    "serve": "^14.2.1"
+  }
+}

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bar El Turista - Piriápolis | Billar Casín y Carambola</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-wrapper">
+        <header>
+            <div class="header-title">
+                <h1>Bar El Turista</h1>
+                <p>Piriápolis, Uruguay — Billar Francés de Carambola y Casín</p>
+            </div>
+
+            <div class="controls-top">
+                <button id="btn-carambola" class="btn-mode active" onclick="setMode('carambola')">Carambola</button>
+                <button id="btn-casin" class="btn-mode" onclick="setMode('casin')">Casín</button>
+                <button id="btn-clases" class="btn-mode" onclick="setMode('clases')">Clases</button>
+                <button id="btn-trucos" class="btn-mode" onclick="setMode('trucos')">Trucos</button>
+
+                <select id="ball-color-select" class="ball-select" onchange="setPlayerBallColor(this.value)" title="Elegir tu bola">
+                    <option value="white">Tu bola: Blanca</option>
+                    <option value="yellow">Tu bola: Amarilla</option>
+                </select>
+
+                <select id="ball-set-select" class="ball-select" onchange="setBallSet(this.value)" title="Juego de bolas">
+                    <option value="traditional">Bolas: Tradicional</option>
+                    <option value="modern">Bolas: Moderna (Puntos)</option>
+                </select>
+
+                <select id="lesson-select" class="ball-select" onchange="setLesson(this.value)" style="display: none;" title="Elegir clase">
+                    <option value="follow">1. Corrido (Alto)</option>
+                    <option value="draw">2. Retroceso (Bajo)</option>
+                    <option value="right_english">3. Efecto Derecho (Banda)</option>
+                    <option value="left_english">4. Efecto Izquierdo (Banda)</option>
+                    <option value="bank_pins">5. Banda (Esquivar Palitos)</option>
+                </select>
+
+                <select id="trick-select" class="ball-select" onchange="setTrick(this.value)" style="display: none;" title="Elegir truco de campeonato">
+                    <option value="masse_curve">1. Massé Curva (Bending)</option>
+                    <option value="bending_rebound">2. Banda con Efecto (Rebound)</option>
+                    <option value="three_cushion">3. Tres Bandas (Campeonato)</option>
+                    <option value="draw_zigzag">4. Retroceso en Z (Draw)</option>
+                    <option value="casin_slalom">5. Slalom de Palitos (Curva)</option>
+					<option value="banana_masse">6. Massé Banana (Curva Extrema)</option>
+                    <option value="boomerang_masse">7. Massé Boomerang (Vuelta Completa)</option>
+                </select>
+                <button id="btn-trick-demo" class="btn-mode active" onclick="runTrickDemo()" style="display: none;">▶ Ver Demo</button>
+                <button id="btn-trick-try" class="btn-mode" onclick="tryTrickAgain()" style="display: none;">🎯 Intentarlo</button>
+
+                <select id="player-select" class="ball-select" onchange="selectPlayer(this.value)" title="Elegir quién sos"></select>
+                <select id="opponent-select" class="ball-select" onchange="selectOpponent(this.value)" title="Elegir contrario"></select>
+                <button id="btn-players" class="btn-mode" onclick="openPlayersModal()">Jugadores / Nivel</button>
+
+                <div class="score-box" id="score-box">
+                    <span id="turn-badge" class="turn-indicator">Tu Turno</span>
+                    <div><span id="p1-name-top">MARIO</span>: <strong id="p1-score">0</strong></div>
+                    <div><span id="ai-name-top">TOTO</span>: <strong id="ai-score">0</strong></div>
+                    <div id="palitos-display" style="display: none;">PALITOS: <strong id="palitos-val">5/5</strong></div>
+                </div>
+				<!-- <button id="btn-save-shot" class="btn-mode" onclick="saveLastShot()" title="Guardar la última jugada">💾 Guardar</button> -->
+                <!-- <button id="btn-saved-shots" class="btn-mode" onclick="openSavedShotsModal()" title="Ver y repetir tiros guardados">📂 Mis Tiros</button> -->
+				<div class="vcr-group" title="Controles de repetición y guardado">
+                    <button id="btn-replay-last" class="btn-mode" onclick="replayLastShot()" title="Repetir última jugada (VCR)">⏮</button>
+                    <button id="btn-save-shot" class="btn-mode" onclick="saveLastShot()" title="Guardar última jugada">💾</button>
+                    <button id="btn-saved-shots" class="btn-mode" onclick="openSavedShotsModal()" title="Abrir Mis Tiros guardados">📂</button>
+                </div>
+				<div class="speed-control" title="Velocidad de movimiento de las bolas">
+                    <label for="speed-slider">Vel:</label>
+                    <input type="range" id="speed-slider" min="0.25" max="1" step="0.25" value="1" oninput="updateMotionSpeed(this.value)">
+                    <span id="speed-val">100%</span>
+                </div>               
+			   <button class="btn-reset" onclick="resetTable()">Reiniciar</button>
+            </div>
+        </header>
+
+        <div class="main-game">
+            <div class="side-panel-left">
+                <div id="side-score-p1" class="side-score-card active-turn">
+                    <div class="side-score-role">JUGADOR</div>
+                    <div id="side-p1-name" class="side-score-name">MARIO</div>
+                    <div id="side-p1-score" class="side-score-num">0</div>
+                </div>
+
+                <div class="pizarron-menu">
+                    <h4>El Turista</h4>
+                    <div class="menu-list">
+                        • Café con leche<br>
+                        • Cortado<br>
+                        • Capuchino<br>
+                        • Bizcochos<br>
+                        • Caña / Grappa
+                    </div>
+                </div>
+
+                <div class="spin-widget">
+                    <h5>Efecto (Golpe)</h5>
+                    <div class="ball-target" id="ballTarget">
+                        <div class="crosshair" id="crosshair"></div>
+                    </div>
+                    <div class="spin-label" id="spinLabel">Centro (Natural)</div>
+                    <button class="btn-center-spin" onclick="resetSpin()">Centrar</button>
+                </div>
+            </div>
+
+            <div class="canvas-container">
+                <canvas id="billiardCanvas" width="1080" height="620"></canvas>
+                <div id="cancel-shot-banner" class="cancel-shot-banner" aria-hidden="true">✕ Cancelar: Ctrl / Esc / Click der / 2do dedo / Soltá afuera</div>
+                <div id="applause-overlay" class="applause-overlay" aria-hidden="true">
+                    <div class="clap-stage">
+                        <div class="clap-burst">
+                            <span></span><span></span><span></span><span></span><span></span>
+                        </div>
+                        <div class="clap-hand hand-left">🤚</div>
+                        <div class="clap-hand hand-right">🤚</div>
+                    </div>
+                    <div class="clap-caption">¡APLAUSOS!</div>
+                </div>
+            </div>
+
+            <div class="side-panel-right">
+                <div id="side-score-ai" class="side-score-card">
+                    <div class="side-score-role">CONTRARIO</div>
+                    <div id="side-ai-name" class="side-score-name">TOTO</div>
+                    <div id="side-ai-score" class="side-score-num">0</div>
+                </div>
+
+                <div class="pizarron-chicotazo">
+                <h3>Aviso al Jugador</h3>
+                <div class="quote">
+                    Juegue suave, que las bolas no son bueyes ni los tacos son picana.
+                </div>
+                <div class="firma">— Chicotazo</div>
+                <div class="tally">
+                    <div id="row-p1" class="active-player-row">▶ Mario: <span id="j1-tally">0</span></div>
+                    <div id="row-ai">&nbsp;&nbsp; <span id="ai-name-board">Toto</span>: <span id="j2-tally">0</span></div>
+                    <div class="tally-meta">
+                        Banda: <span id="bounce-status">Viva (0.95)</span>
+                    </div>
+                </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer-grid">
+            <div class="footer-box">
+                <div class="slider-group">
+                    <label for="bounce-slider">Rebote Banda:</label>
+                    <input type="range" id="bounce-slider" min="0.5" max="1.1" step="0.05" value="0.95" oninput="updateBounce(this.value)">
+                    <span id="bounce-val" class="gold-text">Viva (0.95)</span>
+                </div>
+                <div class="slider-group">
+                    <label>Potencia:</label>
+                    <div class="power-bar"><div id="power-fill" class="power-fill"></div></div>
+                    <!--
+                    <label class="chambon-toggle" title="Muestra el recorrido extendido con efecto">
+                        <input type="checkbox" id="chk-chambon" onchange="toggleChambon(this.checked)">
+                        Ayuda a chambón
+                    </label>
+                    -->
+                    <label class="chambon-toggle" title="Activa o desactiva la línea láser de puntería">
+                        <input type="checkbox" id="chk-laser" checked onchange="toggleLaser(this.checked)">
+                        Láser
+                    </label>
+					<label class="chambon-toggle" title="Muestra la trayectoria marcada antes del tiro en Demos y Repeticiones">
+                        <input type="checkbox" id="chk-show-path" onchange="toggleShowTrickPath(this.checked)">
+                        Mostrar Ruta
+                    </label>
+                    <label class="chambon-toggle" title="Mantiene la línea de depuración tras el tiro">
+                        <input type="checkbox" id="chk-debug" onchange="toggleDebugLines(this.checked)">
+                        Debug
+                    </label>
+                </div>
+            </div>
+
+            <div class="footer-box status-box">
+                <div id="status-text" class="status-main">Tu turno. Juegue suave.</div>
+                <div class="status-hint">Mouse: apuntar • Click izq: fuerza • Ctrl / Esc / Click der / Soltar afuera: cancelar • Flechas ← →: ajuste fino • Rueda / Shift+Rueda: efecto</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Jugadores y Nivel de IA -->
+    <div id="players-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2>Jugadores y Nivel de IA</h2>
+                <button class="btn-close-modal" onclick="closePlayersModal()">✕</button>
+            </div>
+            <p class="modal-sub">Ajustá el porcentaje de habilidad de cada contrario (10% a 100%).</p>
+
+            <div class="add-player-row">
+                <input type="text" id="new-player-name" placeholder="Nuevo jugador (ej: Andrew)" maxlength="22">
+                <input type="number" id="new-player-skill" value="60" min="10" max="100" step="5">
+                <span class="pct-label">%</span>
+                <button class="btn-mode active" onclick="addCustomPlayer()">Agregar</button>
+            </div>
+
+            <div id="players-list" class="players-list"></div>
+
+            <div class="modal-footer">
+                <button class="btn-mode" onclick="resetDefaultPlayers()">Restaurar Lista</button>
+                <button class="btn-mode active" onclick="closePlayersModal()">Guardar y Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+<!-- Modal: Mis Tiros Guardados -->
+    <div id="saved-shots-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2>Mis Tiros Guardados</h2>
+                <button class="btn-close-modal" onclick="closeSavedShotsModal()">✕</button>
+            </div>
+            <p class="modal-sub">Repetí cualquier jugada con el telestrator de TV o intentá hacerla de nuevo.</p>
+            <div id="saved-shots-list" class="players-list"></div>
+            <div class="modal-footer">
+                <span></span>
+                <button class="btn-mode active" onclick="closeSavedShotsModal()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+    <script src="js/config.js"></script>
+    <script src="js/entities.js"></script>
+    <script src="js/physics.js"></script>
+    <script src="js/rules.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
