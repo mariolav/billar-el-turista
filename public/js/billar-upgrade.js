@@ -303,16 +303,20 @@
                     lastScores.ai = aScore;
                     lastAnnouncedTurn = STATE.currentTurn;
 
-                    const parts = [];
-                    if (pDelta > 0) {
-                        const pName = getActiveSpeakerName('player');
-                        parts.push(`${pDelta === 1 ? 'un punto' : pDelta + ' puntos'} para ${pName}`);
+                    if (STATE.gameMode === 'carambola') {
+                        announcePointsAndTurn('Carambola', null);
+                    } else {
+                        const parts = [];
+                        if (pDelta > 0) {
+                            const pName = getActiveSpeakerName('player');
+                            parts.push(`${pDelta === 1 ? 'un punto' : pDelta + ' puntos'} para ${pName}`);
+                        }
+                        if (aDelta > 0) {
+                            const aName = getActiveSpeakerName('ai');
+                            parts.push(`${aDelta === 1 ? 'un punto' : aDelta + ' puntos'} para ${aName}`);
+                        }
+                        announcePointsAndTurn(parts.join('. '), STATE.currentTurn);
                     }
-                    if (aDelta > 0) {
-                        const aName = getActiveSpeakerName('ai');
-                        parts.push(`${aDelta === 1 ? 'un punto' : aDelta + ' puntos'} para ${aName}`);
-                    }
-                    announcePointsAndTurn(parts.join('. '), STATE.currentTurn);
                 } else if (turnChanged) {
                     lastAnnouncedTurn = STATE.currentTurn;
                     announceTurn(STATE.currentTurn);
@@ -324,22 +328,290 @@
             }
         }
 
-        // Hook finishTurn so announcement starts IMMEDIATELY (no 250ms lag)
+        // Shot Breakdown Pill & Winner Banner Styles
+        const scoreUiStyle = document.createElement('style');
+        scoreUiStyle.textContent = `
+            #btn-rail-spacer {
+                margin-bottom: 25px !important;
+            }
+            #bt-shot-breakdown {
+                position: fixed;
+                bottom: 83px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 960;
+                background: rgba(20, 10, 5, 0.92);
+                border: 1px solid #d4af37;
+                color: #f8ecd1;
+                padding: 7px 14px;
+                border-radius: 8px;
+                font-family: Inter, system-ui, -apple-system, sans-serif;
+                font-size: 13px;
+                font-weight: 600;
+                box-shadow: 0 6px 22px rgba(0, 0, 0, 0.65);
+                display: none;
+                max-width: 90vw;
+                text-align: center;
+                pointer-events: none;
+            }
+            #bt-shot-breakdown .bt-pts-pos { color: #7dff9b; font-weight: 800; }
+            #bt-shot-breakdown .bt-pts-foul { color: #ff8585; font-weight: 800; }
+            #bt-shot-breakdown .bt-pts-detail { color: #d7c099; font-weight: 500; font-size: 12px; margin-left: 6px; }
+            #bt-winner-overlay {
+                position: fixed;
+                inset: 0;
+                z-index: 2600;
+                background: rgba(10, 5, 2, 0.82);
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 16px;
+                font-family: Inter, system-ui, -apple-system, sans-serif;
+            }
+            .bt-winner-card {
+                background: linear-gradient(180deg, #2b180c 0%, #150b05 100%);
+                border: 2px solid #f5d27a;
+                border-radius: 12px;
+                padding: 26px 32px;
+                max-width: 400px;
+                width: 90vw;
+                text-align: center;
+                color: #f5e8ce;
+                box-shadow: 0 20px 60px rgba(0,0,0,0.9);
+            }
+            .bt-winner-card h2 { margin: 0 0 8px 0; color: #f5d27a; font-size: 22px; }
+            .bt-winner-card p { margin: 0 0 18px 0; font-size: 14px; color: #e2cfa9; }
+            .bt-winner-btn {
+                padding: 10px 20px;
+                font-size: 14px;
+                font-weight: 800;
+                color: #170c05;
+                background: linear-gradient(180deg, #f1cf68 0%, #c4972a 100%);
+                border: 1px solid #fff0b8;
+                border-radius: 7px;
+                cursor: pointer;
+            }
+        `;
+        document.head.appendChild(scoreUiStyle);
+
+        const breakdownEl = document.createElement('div');
+        breakdownEl.id = 'bt-shot-breakdown';
+        document.body.appendChild(breakdownEl);
+
+        const winnerOverlay = document.createElement('div');
+        winnerOverlay.id = 'bt-winner-overlay';
+        winnerOverlay.innerHTML = `
+            <div class="bt-winner-card">
+                <h2 id="bt-winner-title">🏆 ¡GANADOR!</h2>
+                <p id="bt-winner-sub"></p>
+                <button type="button" class="bt-winner-btn" id="bt-winner-restart">🔄 Nueva Partida</button> <button type="button" class="bt-winner-btn" id="bt-winner-arrime" style="margin-left:8px;background:#3a1a0e;color:#f5d27a;border-color:#c9a14a;">🎯 Arrime</button>
+            </div>
+        `;
+        document.body.appendChild(winnerOverlay);
+
+        let matchWinnerShown = false;
+        const TARGET_SCORES = { casin: 60, carambola: 20 };
+
+        document.getElementById('bt-winner-restart').addEventListener('click', () => {
+            winnerOverlay.style.display = 'none';
+            matchWinnerShown = false;
+            STATE.isPaused = false;
+            startNewMatchBySetting();
+        });
+        document.getElementById('bt-winner-arrime').addEventListener('click', () => { startArrime(); });
+
+        let breakdownHideTimer = null;
+        function showShotBreakdown(htmlText) {
+            breakdownEl.innerHTML = htmlText;
+            breakdownEl.style.display = 'block';
+            if (breakdownHideTimer) clearTimeout(breakdownHideTimer);
+            breakdownHideTimer = setTimeout(() => {
+                breakdownEl.style.display = 'none';
+            }, 6500);
+        }
+
+        function checkMatchWinner() {
+            if (matchWinnerShown) return;
+            const target = TARGET_SCORES[STATE.gameMode];
+            if (!target || !STATE.scores) return;
+
+            const pScore = STATE.scores.player || 0;
+            const aScore = STATE.scores.ai || 0;
+            if (pScore >= target || aScore >= target) {
+                matchWinnerShown = true;
+                pendingAIShot = null;
+                if (pendingTurnTimer) {
+                    clearTimeout(pendingTurnTimer);
+                    pendingTurnTimer = null;
+                }
+                STATE.aiThinking = false;
+                STATE.aiCueVisible = false;
+                STATE.aiCuePullBack = 0;
+                STATE.shotInProgress = false;
+                STATE.isCharging = false;
+                STATE.isPaused = true;
+                if (Array.isArray(STATE.balls)) {
+                    STATE.balls.forEach(b => { b.vx = 0; b.vy = 0; });
+                }
+
+                const winnerTurn = pScore >= target ? 'player' : 'ai';
+                const winnerName = getActiveSpeakerName(winnerTurn);
+                document.getElementById('bt-winner-title').textContent = `🏆 ¡Ganó ${winnerName}!`;
+                document.getElementById('bt-winner-sub').textContent =
+                    `Partida a ${target} puntos — ${getActiveSpeakerName('player')}: ${pScore} | ${getActiveSpeakerName('ai')}: ${aScore}`;
+                winnerOverlay.style.display = 'flex';
+                speakPhrase(`Partida terminada. Ganó ${winnerName}.`);
+            }
+        }
+
+        // Hook finishTurn so announcement + Casín/Carambola score breakdown run IMMEDIATELY
         if (typeof window.finishTurn === 'function' && !window.finishTurn._voiceWrapped) {
             const origFinishTurn = window.finishTurn;
             window.finishTurn = function () {
+                if (arrimeActive) {
+                    STATE.shotInProgress = false;
+                    evaluateArrimeResult();
+                    return;
+                }
+                const preShooter = STATE.currentTurn;
+                const preP = (STATE.scores && STATE.scores.player) || 0;
+                const preA = (STATE.scores && STATE.scores.ai) || 0;
+                const prePins = Array.isArray(STATE.pinsFallenThisTurn) ? STATE.pinsFallenThisTurn.slice() : [];
+                const preFoulPin = !!STATE.cueHitPinFoul;
+                const preFirstHit = STATE.firstBallHit;
+                const mode = STATE.gameMode;
+
+                // Detect who hit the red ball before origFinishTurn clears/resets anything
+                let redHitInfo = 'Ninguna';
+                if (Array.isArray(STATE.balls)) {
+                    const cueBall = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : null;
+                    const redBall = STATE.balls.find(b => b && b.type === 'red');
+                    const oppBall = STATE.balls.find(b => b && b !== cueBall && b !== redBall);
+
+                    const hitSetHas = (ball, target) => {
+                        if (!ball || !target || !ball.hasCollidedThisTurn) return false;
+                        return ball.hasCollidedThisTurn.has(target) ||
+                               ball.hasCollidedThisTurn.has(target.type) ||
+                               ball.hasCollidedThisTurn.has(target.color);
+                    };
+
+                    const cueHitRed = hitSetHas(cueBall, redBall) || hitSetHas(redBall, cueBall);
+                    const oppHitRed = hitSetHas(oppBall, redBall) || hitSetHas(redBall, oppBall);
+
+                    if (cueHitRed && oppHitRed) redHitInfo = 'Ambas (Propia 4 + Contraria 3)';
+                    else if (cueHitRed) redHitInfo = 'Propia → Roja (Carambola 4)';
+                    else if (oppHitRed) redHitInfo = 'Contraria → Roja (Casín 3)';
+                }
+
                 const res = origFinishTurn.apply(this, arguments);
+
+                if (!STATE.isInstantReplay && !STATE.trickDemoRunning && (mode === 'casin' || mode === 'carambola')) {
+                    const postP = (STATE.scores && STATE.scores.player) || 0;
+                    const postA = (STATE.scores && STATE.scores.ai) || 0;
+                    const pDelta = postP - preP;
+                    const aDelta = postA - preA;
+                    const shooterName = getActiveSpeakerName(preShooter);
+                    const isFoulAward =
+                        (preShooter === 'player' && aDelta > 0) ||
+                        (preShooter === 'ai' && pDelta > 0);
+                    const awardedTo = pDelta > 0 ? getActiveSpeakerName('player') : (aDelta > 0 ? getActiveSpeakerName('ai') : '-');
+                    const awardedPts = pDelta > 0 ? pDelta : (aDelta > 0 ? aDelta : 0);
+
+                    let detailSummary = '';
+
+                    if (mode === 'casin') {
+                        const redFallen = prePins.filter(p => p && p.isCenter).length;
+                        const whiteFallen = prePins.length - redFallen;
+                        const details = [];
+
+                        if (preFoulPin) details.push('Falta: bola propia tocó palito');
+                        else if (!preFirstHit) details.push('Falta: no tocó bola contraria');
+
+                        if (whiteFallen > 0) details.push(`${whiteFallen} blanco${whiteFallen > 1 ? 's' : ''}`);
+                        if (redFallen > 0) details.push(whiteFallen === 0 ? 'rojo solo' : '1 rojo');
+                        if (redHitInfo !== 'Ninguna') details.push(redHitInfo);
+
+                        detailSummary = details.length ? details.join(' + ') : 'sin palitos';
+                        const detailStr = `(${detailSummary})`;
+
+                        if (awardedPts > 0) {
+                            const cls = isFoulAward ? 'bt-pts-foul' : 'bt-pts-pos';
+                            const label = isFoulAward ? `FALTA de ${shooterName} → +${awardedPts} pts para ${awardedTo}` : `+${awardedPts} pts para ${awardedTo}`;
+                            showShotBreakdown(`<span class="${cls}">${label}</span><span class="bt-pts-detail">${detailStr}</span>`);
+                        } else {
+                            showShotBreakdown(`<span>${shooterName}: 0 pts</span><span class="bt-pts-detail">${detailStr}</span>`);
+                        }
+                    } else if (mode === 'carambola') {
+                        detailSummary = awardedPts > 0 ? 'Carambola' : 'Fallo';
+                        if (awardedPts > 0) {
+                            showShotBreakdown(`<span class="bt-pts-pos">+${awardedPts} Carambola para ${awardedTo}</span>`);
+                        }
+                    }
+
+                    // Append to localStorage score log for testing
+                    appendScoreLog({
+                        time: new Date().toLocaleTimeString('es-UY', { hour12: false }),
+                        mode: mode === 'casin' ? 'Casín' : 'Carambola',
+                        shooter: shooterName,
+                        pts: awardedPts,
+                        awardedTo,
+                        foul: isFoulAward,
+                        redHit: mode === 'casin' ? redHitInfo : '-',
+                        details: detailSummary,
+                        score: `${getActiveSpeakerName('player')} ${postP} - ${postA} ${getActiveSpeakerName('ai')}`
+                    });
+
+                    checkMatchWinner();
+                }
+
                 checkAndAnnounceTurnChange();
                 return res;
             };
             window.finishTurn._voiceWrapped = true;
         }
 
-        // Hook executeShotForce so AI waits until points + "Tira <AI>" finishes speaking
+        // Hide AI cue during draw() while voice announcement is still speaking + track Arrime left-rail bounce
+        if (typeof window.draw === 'function' && !window.draw._voiceCueWrapped) {
+            const origDraw = window.draw;
+            window.draw = function () {
+                if (typeof arrimeActive !== 'undefined' && arrimeActive && STATE.shotInProgress && Array.isArray(STATE.balls)) {
+                    const { pBall, aBall } = getPlayerAndAIBalls();
+                    const leftRail = TABLE.OFFSET_X + TABLE.RAIL + (pBall ? pBall.r : 11);
+                    if (pBall && pBall.x <= leftRail + 10) arrimeTouchedLeft.player = true;
+                    if (aBall && aBall.x <= leftRail + 10) arrimeTouchedLeft.ai = true;
+                }
+                const hideAICueNow =
+                    matchWinnerShown ||
+                    (voiceAnnouncementBusy && STATE.currentTurn === 'ai' && !STATE.trickDemoRunning && !STATE.isInstantReplay);
+                if (hideAICueNow && STATE.aiCueVisible) {
+                    STATE.aiCueVisible = false;
+                    origDraw.apply(this, arguments);
+                    STATE.aiCueVisible = true;
+                    return;
+                }
+                return origDraw.apply(this, arguments);
+            };
+            window.draw._voiceCueWrapped = true;
+        }
+
+        // Hook executeShotForce:
+        // - Blocks all shots after match is won
+        // - Handles Arrime (Lag) simultaneous AI lag shot
+        // - Delays AI cue animation & strike until announcer finishes speaking
         if (typeof window.executeShotForce === 'function' && !window.executeShotForce._voiceWrapped) {
             const origExecuteShotForce = window.executeShotForce;
             window.executeShotForce = function () {
+                if (matchWinnerShown) return;
+
                 const args = arguments;
+
+                // If in Arrime (lag) mode, player shoots and AI simultaneously shoots its lag shot
+                if (arrimeActive && STATE.currentTurn === 'player') {
+                    const res = origExecuteShotForce.apply(this, args);
+                    launchAIArrimeShot();
+                    return res;
+                }
+
                 const isLiveAIShot =
                     STATE.currentTurn === 'ai' &&
                     !STATE.trickDemoRunning &&
@@ -349,10 +621,43 @@
                 if (isLiveAIShot) {
                     checkAndAnnounceTurnChange();
                     if (voiceAnnouncementBusy) {
+                        const shotForce = args[0] || 10;
+                        const shotAngle = args[1];
+                        STATE.aiCueVisible = false;
+                        STATE.aiCuePullBack = 0;
+
                         pendingAIShot = () => {
-                            if (STATE.currentTurn === 'ai' && !STATE.shotInProgress && !STATE.trickDemoRunning) {
-                                origExecuteShotForce.apply(this, args);
+                            if (matchWinnerShown || STATE.currentTurn !== 'ai' || STATE.shotInProgress || STATE.trickDemoRunning) {
+                                STATE.aiCueVisible = false;
+                                STATE.aiCuePullBack = 0;
+                                return;
                             }
+                            if (typeof shotAngle === 'number') STATE.aimAngle = shotAngle;
+                            const maxPull = Math.min(42, (shotForce / 24) * 42);
+                            STATE.aiCueVisible = true;
+                            STATE.aiCuePullBack = 0;
+
+                            // Smooth delayed cue pull-back animation AFTER announcer finishes
+                            let animStep = 0;
+                            const animTimer = setInterval(() => {
+                                if (matchWinnerShown || STATE.currentTurn !== 'ai' || STATE.shotInProgress) {
+                                    clearInterval(animTimer);
+                                    STATE.aiCueVisible = false;
+                                    STATE.aiCuePullBack = 0;
+                                    return;
+                                }
+                                animStep++;
+                                if (animStep <= 12) {
+                                    STATE.aiCuePullBack = (animStep / 12) * maxPull;
+                                } else if (animStep <= 15) {
+                                    STATE.aiCuePullBack *= 0.25;
+                                } else {
+                                    clearInterval(animTimer);
+                                    STATE.aiCueVisible = false;
+                                    STATE.aiCuePullBack = 0;
+                                    origExecuteShotForce.apply(this, args);
+                                }
+                            }, 30);
                         };
                         return;
                     }
@@ -365,7 +670,9 @@
         window.addEventListener('pointerdown', () => {
             if (!audioUnlocked) {
                 audioUnlocked = true;
-                if (STATE.currentTurn && lastAnnouncedTurn === null) {
+                if (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin') {
+                    startNewMatchBySetting();
+                } else if (STATE.currentTurn && lastAnnouncedTurn === null) {
                     lastAnnouncedTurn = STATE.currentTurn;
                     announceTurn(STATE.currentTurn);
                 }
@@ -418,6 +725,9 @@
         function forceUnlockCueState() {
             pendingAIShot = null;
             setVoiceBusy(false);
+            matchWinnerShown = false;
+            winnerOverlay.style.display = 'none';
+            STATE.isPaused = false;
             STATE.trickDemoRunning = false;
             STATE.isInstantReplay = false;
             STATE.preReplaySnapshot = null;
@@ -642,11 +952,19 @@
                             <br>• Cada palito blanco: <strong>2 puntos</strong>
                             <br>• Palito rojo (con otros palitos): <strong>4 puntos</strong>
                             <br>• Palito rojo solo (sin tirar blancos): <strong>10 puntos</strong>
-                            <br>• Casín (tu bola toca a la contraria y luego a la roja): <strong>3 o 4 puntos</strong>
+                            <br>• Casín (tu bola toca a la contraria y la contraria toca a la roja): <strong>3 puntos</strong>
+                            <br>• Carambola (tu bola toca a la contraria y luego tu bola toca a la roja): <strong>4 puntos</strong> <em>(no se suman; vale el primero)</em>
                         </li>
                         <li><strong>Faltas (puntos para el rival):</strong> No tocar la bola contraria primero, o derribar palitos directamente con tu propia bola antes de tocar la contraria.</li>
                     </ul>
+                    <ul>
+                        <li><strong>Cómo se empieza (Arrime):</strong> En torneo, ambos jugadores tiran desde la banda corta hacia la opuesta; quien deja su bola más cerca de la banda de salida elige quién comienza.</li>
+                        <li><strong>A cuántos puntos se juega:</strong> El set oficial es a <strong>60 puntos</strong> (partidas largas a 100 o 120). En esta mesa el ganador se define al llegar a <strong>60 puntos</strong>.</li>
+                    </ul>
                     <div class="bt-rules-note"><strong>Regla de oro:</strong> Nunca le pegues directo a los palitos con tu bola—mandá la bola del rival hacia el castillo.</div>
+                    <div style="margin-top:12px;text-align:right;">
+                        <a href="https://federacionargentinadebillar.org/wp-content/uploads/2025/01/REGLAS-MUNDIALES-DE-BILLAR-5-QUILLAS-12504.pdf" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 12px;background:#c9a14a;color:#160a04;font-weight:800;font-size:12px;border-radius:6px;text-decoration:none;">📄 Reglamento Oficial FAB (5 Quillas PDF) ↗</a>
+                    </div>
                 `,
                 en: `
                     <h3>🎳 Casín (5-Pin Billiards) — Simple Rules</h3>
@@ -657,11 +975,19 @@
                             <br>• Each white pin: <strong>2 points</strong>
                             <br>• Red center pin (with other pins): <strong>4 points</strong>
                             <br>• Red center pin alone: <strong>10 points</strong>
-                            <br>• Carom (hitting opponent's ball then the red ball): <strong>3–4 points</strong>
+                            <br>• Casín (your ball hits opponent's ball, then opponent's ball hits the red): <strong>3 points</strong>
+                            <br>• Carom (your ball hits opponent's ball, then your ball hits the red): <strong>4 points</strong> <em>(do not stack; first one counts)</em>
                         </li>
                         <li><strong>Fouls (points awarded to opponent):</strong> Failing to hit the opponent's ball first, or knocking down pins directly with your own cue ball.</li>
                     </ul>
+                    <ul>
+                        <li><strong>Deciding First Player (Lag / Arrime):</strong> Officially, both players lag from the short rail to the opposite rail and back; whoever finishes closest to the starting rail chooses who breaks.</li>
+                        <li><strong>Winning Score:</strong> Official 5-Pin sets are played to <strong>60 points</strong> (this table declares a winner at <strong>60 points</strong>).</li>
+                    </ul>
                     <div class="bt-rules-note"><strong>Golden Rule:</strong> Never shoot directly at the pins—drive your opponent's ball into the 5-pin castle.</div>
+                    <div style="margin-top:12px;text-align:right;">
+                        <a href="https://federacionargentinadebillar.org/wp-content/uploads/2025/01/REGLAS-MUNDIALES-DE-BILLAR-5-QUILLAS-12504.pdf" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 12px;background:#c9a14a;color:#160a04;font-weight:800;font-size:12px;border-radius:6px;text-decoration:none;">📄 Official 5-Quillas Rules (FAB PDF) ↗</a>
+                    </div>
                 `
             }
         };
@@ -932,7 +1258,323 @@
             fsBtn.title = document.fullscreenElement ? 'Salir de pantalla completa / Exit Fullscreen' : 'Pantalla completa / Fullscreen';
         });
 
+
+        // =========================================================
+        // 9. ARRIME (FROM 3-DOT SIDE) + START MODE SETTING + SCORE LOG
+        // =========================================================
+        let arrimeActive = false;
+        let arrimeTouchedLeft = { player: false, ai: false };
+        let startMode = localStorage.getItem('bt_start_mode') || 'arrime'; // 'arrime' | 'random'
+        const LOG_KEY = 'bt_score_log';
+
+        function loadScoreLog() {
+            try { return JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); }
+            catch (e) { return []; }
+        }
+
+        function appendScoreLog(entry) {
+            try {
+                const list = loadScoreLog();
+                list.unshift(entry);
+                if (list.length > 120) list.length = 120;
+                localStorage.setItem(LOG_KEY, JSON.stringify(list));
+            } catch (e) {}
+        }
+
+        // Smart AI turn trigger (finds the AI turn function in rules.js regardless of name)
+        function triggerAITurnNow() {
+            if (matchWinnerShown || STATE.currentTurn !== 'ai' || STATE.shotInProgress) return;
+            STATE.aiThinking = false;
+            const knownNames = [
+                'aiTurn', 'playAITurn', 'runAITurn', 'takeAITurn', 'startAITurn',
+                'executeAITurn', 'makeAIMove', 'aiShoot', 'aiMove', 'doAITurn',
+                'triggerAITurn', 'triggerAI', 'scheduleAITurn', 'computerTurn', 'handleAITurn'
+            ];
+            for (const name of knownNames) {
+                if (typeof window[name] === 'function') {
+                    window[name]();
+                    return;
+                }
+            }
+            // Fallback: scan global functions matching /ai/i + action word
+            for (const key of Object.keys(window)) {
+                if (/ai/i.test(key) && /(turn|move|shot|shoot|play|think)/i.test(key) && typeof window[key] === 'function') {
+                    try { window[key](); return; } catch (e) {}
+                }
+            }
+        }
+
+        const arrimeOverlay = document.createElement('div');
+        arrimeOverlay.id = 'bt-arrime-overlay';
+        arrimeOverlay.style.cssText = 'position:fixed;inset:0;z-index:2650;background:rgba(10,5,2,0.82);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;';
+        arrimeOverlay.innerHTML = `
+            <div class="bt-winner-card">
+                <h2 id="bt-arrime-title">🎯 Resultado del Arrime</h2>
+                <p id="bt-arrime-sub"></p>
+                <div id="bt-arrime-btns" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;"></div>
+            </div>
+        `;
+        document.body.appendChild(arrimeOverlay);
+
+        function getPlayerAndAIBalls() {
+            const pType = STATE.playerBallColor || 'white';
+            const pBall = STATE.balls.find(b => b.type === pType) || STATE.balls[0];
+            const aBall = STATE.balls.find(b => b !== pBall && b.type !== 'red') || STATE.balls[1];
+            return { pBall, aBall };
+        }
+
+        function startArrime() {
+            if (STATE.gameMode !== 'carambola' && STATE.gameMode !== 'casin') {
+                if (typeof setMode === 'function') setMode('casin');
+            }
+            matchWinnerShown = false;
+            winnerOverlay.style.display = 'none';
+            arrimeOverlay.style.display = 'none';
+            STATE.isPaused = false;
+            pendingAIShot = null;
+            setVoiceBusy(false);
+
+            if (typeof resetTable === 'function') resetTable();
+            arrimeActive = true;
+            arrimeTouchedLeft = { player: false, ai: false };
+
+            // Keep only Player & AI balls (hide red ball & pins for the lag)
+            const { pBall, aBall } = getPlayerAndAIBalls();
+            STATE.balls = [pBall, aBall].filter(Boolean);
+            STATE.pins = [];
+
+            // Official Arrime starts from the 3-dot side (right break line) toward the left rail,
+            // bouncing back to finish as close as possible to the right rail.
+            const playX = TABLE.OFFSET_X + TABLE.RAIL;
+            const midY = TABLE.OFFSET_Y + TABLE.HEIGHT / 2;
+            const lagX = playX + TABLE.PLAY_W * 0.75;
+
+            if (pBall) {
+                pBall.x = lagX; pBall.y = midY - 58;
+                pBall.vx = 0; pBall.vy = 0; pBall.spinX = 0; pBall.spinY = 0;
+            }
+            if (aBall) {
+                aBall.x = lagX; aBall.y = midY + 58;
+                aBall.vx = 0; aBall.vy = 0; aBall.spinX = 0; aBall.spinY = 0;
+            }
+
+            STATE.currentTurn = 'player';
+            STATE.aimAngle = Math.PI; // Pointing straight LEFT toward the opposite rail
+            STATE.shotInProgress = false;
+            STATE.aiThinking = false;
+            STATE.aiCueVisible = false;
+
+            if (typeof setStatus === 'function') {
+                setStatus('🎯 ARRIME (desde los 3 puntos): Tirá hacia la banda izquierda para volver lo más cerca posible de la banda derecha.');
+            }
+            speakPhrase('Arrime. Tirá hacia la banda izquierda para volver cerca de la banda derecha.');
+        }
+
+        function launchAIArrimeShot() {
+            const { aBall } = getPlayerAndAIBalls();
+            if (!aBall) return;
+            // Calibrated lag force shooting LEFT so AI bounces off left rail and rolls back near right rail
+            const skill = 0.7;
+            const idealForce = 13.8;
+            const variance = (Math.random() - 0.5) * (3.6 * (1.2 - skill));
+            aBall.vx = -(idealForce + variance);
+            aBall.vy = (Math.random() - 0.5) * 0.25;
+            aBall.spinX = 0;
+            aBall.spinY = 0;
+            aBall.curve = 0;
+        }
+
+        function finishArrimeAndStartMatch(starterTurn) {
+            arrimeActive = false;
+            arrimeOverlay.style.display = 'none';
+            if (typeof resetTable === 'function') resetTable();
+            STATE.currentTurn = starterTurn;
+            if (typeof updateUI === 'function') updateUI();
+            lastAnnouncedTurn = starterTurn;
+            announceTurn(starterTurn);
+
+            if (starterTurn === 'ai') {
+                setTimeout(() => triggerAITurnNow(), 350);
+            }
+        }
+
+        function evaluateArrimeResult() {
+            const { pBall, aBall } = getPlayerAndAIBalls();
+            const rightRail = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - (pBall ? pBall.r : 11);
+            const pDist = pBall ? Math.max(0, Math.round(rightRail - pBall.x)) : 999;
+            const aDist = aBall ? Math.max(0, Math.round(rightRail - aBall.x)) : 999;
+
+            const pValid = arrimeTouchedLeft.player;
+            const aValid = arrimeTouchedLeft.ai;
+
+            const pName = getActiveSpeakerName('player');
+            const aName = getActiveSpeakerName('ai');
+
+            // Must bounce off the left rail first; among valid balls, closest to the right (3-dot) rail wins
+            let playerWon;
+            if (pValid && !aValid) playerWon = true;
+            else if (!pValid && aValid) playerWon = false;
+            else playerWon = pDist <= aDist;
+
+            const pText = pValid ? `${pDist} px` : 'no llegó a banda izq.';
+            const aText = aValid ? `${aDist} px` : 'no llegó a banda izq.';
+
+            document.getElementById('bt-arrime-title').textContent = playerWon
+                ? `🎯 ¡Ganó el Arrime ${pName}!`
+                : `🎯 Ganó el Arrime ${aName}`;
+            document.getElementById('bt-arrime-sub').textContent =
+                `Distancia a la banda derecha (3 puntos): ${pName} (${pText}) | ${aName} (${aText})`;
+
+            const btns = document.getElementById('bt-arrime-btns');
+            if (playerWon) {
+                btns.innerHTML = `
+                    <button type="button" class="bt-winner-btn" id="bt-arrime-p1">▶ Empieza ${pName}</button>
+                    <button type="button" class="bt-winner-btn" id="bt-arrime-ai" style="background:#3a1a0e;color:#f5d27a;border-color:#c9a14a;">Empieza ${aName}</button>
+                `;
+                document.getElementById('bt-arrime-p1').onclick = () => finishArrimeAndStartMatch('player');
+                document.getElementById('bt-arrime-ai').onclick = () => finishArrimeAndStartMatch('ai');
+                speakPhrase(`Ganó el arrime ${pName}. Elegí quién empieza.`);
+            } else {
+                btns.innerHTML = `
+                    <button type="button" class="bt-winner-btn" id="bt-arrime-go">▶ Empieza ${aName}</button>
+                `;
+                document.getElementById('bt-arrime-go').onclick = () => finishArrimeAndStartMatch('ai');
+                speakPhrase(`Ganó el arrime ${aName}. Empieza ${aName}.`);
+            }
+            arrimeOverlay.style.display = 'flex';
+        }
+
+        function startNewMatchBySetting() {
+            if (STATE.gameMode !== 'carambola' && STATE.gameMode !== 'casin') return;
+            if (startMode === 'arrime') {
+                startArrime();
+            } else {
+                const starter = Math.random() < 0.5 ? 'player' : 'ai';
+                finishArrimeAndStartMatch(starter);
+            }
+        }
+
+        // Start-mode toggle button (Inicio: Arrime / Inicio: Azar)
+        const startModeBtn = document.createElement('button');
+        startModeBtn.id = 'btn-start-mode';
+        startModeBtn.type = 'button';
+        startModeBtn.className = 'btn-mode';
+        function refreshStartModeBtn() {
+            startModeBtn.textContent = startMode === 'arrime' ? '🎯 Inicio: Arrime' : '🎲 Inicio: Azar';
+            startModeBtn.title = 'Elegí cómo definir quién empieza cada partida (Arrime o Azar)';
+        }
+        refreshStartModeBtn();
+        startModeBtn.addEventListener('click', () => {
+            startMode = startMode === 'arrime' ? 'random' : 'arrime';
+            localStorage.setItem('bt_start_mode', startMode);
+            refreshStartModeBtn();
+            if (typeof setStatus === 'function') {
+                setStatus(startMode === 'arrime'
+                    ? '🎯 Inicio configurado: Arrime al comenzar Carambola o Casín.'
+                    : '🎲 Inicio configurado: Sorteo al azar al comenzar Carambola o Casín.');
+            }
+        });
+
+        // HTML Score Log Modal (backed by localStorage for testing Casín & Carambola scoring)
+        const logOverlay = document.createElement('div');
+        logOverlay.id = 'bt-log-overlay';
+        logOverlay.style.cssText = 'position:fixed;inset:0;z-index:2500;background:rgba(10,5,2,0.82);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;';
+        logOverlay.innerHTML = `
+            <div id="bt-rules-modal" style="width:min(860px,96vw);max-height:86vh;">
+                <div class="bt-rules-head">
+                    <span class="bt-rules-title">📋 REGISTRO DE PUNTAJES (localStorage)</span>
+                    <div class="bt-rules-controls">
+                        <button type="button" class="bt-pill active" id="bt-log-copy">📋 Copiar</button>
+                        <button type="button" class="bt-pill" id="bt-log-clear">🗑️ Limpiar</button>
+                        <button type="button" class="bt-close-btn" id="bt-log-close">✕</button>
+                    </div>
+                </div>
+                <div class="bt-rules-body" id="bt-log-body" style="padding:10px 14px;"></div>
+            </div>
+        `;
+        document.body.appendChild(logOverlay);
+
+        function renderScoreLog() {
+            const body = document.getElementById('bt-log-body');
+            const rows = loadScoreLog();
+            if (!rows.length) {
+                body.innerHTML = '<div style="text-align:center;color:#c8b596;padding:24px;">Todavía no hay tiros registrados en esta sesión.</div>';
+                return;
+            }
+            body.innerHTML = `
+                <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                    <thead>
+                        <tr style="border-bottom:1px solid #c9a14a;color:#f5d27a;text-align:left;">
+                            <th style="padding:6px;">Hora</th>
+                            <th style="padding:6px;">Modo</th>
+                            <th style="padding:6px;">Tiró</th>
+                            <th style="padding:6px;">Pts</th>
+                            <th style="padding:6px;">Para</th>
+                            <th style="padding:6px;">Bola Roja (Casín)</th>
+                            <th style="padding:6px;">Detalle</th>
+                            <th style="padding:6px;">Marcador</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map(r => `
+                            <tr style="border-bottom:1px solid rgba(201,161,74,0.18);">
+                                <td style="padding:5px 6px;color:#b8a386;">${r.time || ''}</td>
+                                <td style="padding:5px 6px;">${r.mode || ''}</td>
+                                <td style="padding:5px 6px;">${r.shooter || ''}</td>
+                                <td style="padding:5px 6px;font-weight:800;color:${r.foul ? '#ff8585' : (r.pts > 0 ? '#7dff9b' : '#c8b596')};">${r.foul ? 'FALTA +' : '+'}${r.pts}</td>
+                                <td style="padding:5px 6px;">${r.awardedTo || '-'}</td>
+                                <td style="padding:5px 6px;color:#f5d27a;">${r.redHit || '-'}</td>
+                                <td style="padding:5px 6px;color:#d7c099;">${r.details || ''}</td>
+                                <td style="padding:5px 6px;font-weight:700;">${r.score || ''}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        logOverlay.addEventListener('click', (e) => {
+            if (e.target === logOverlay || e.target.id === 'bt-log-close') {
+                logOverlay.style.display = 'none';
+            } else if (e.target.id === 'bt-log-clear') {
+                localStorage.removeItem(LOG_KEY);
+                renderScoreLog();
+            } else if (e.target.id === 'bt-log-copy') {
+                const text = JSON.stringify(loadScoreLog(), null, 2);
+                if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+                e.target.textContent = '✅ Copiado';
+                setTimeout(() => { e.target.textContent = '📋 Copiar'; }, 1400);
+            }
+        });
+
+        const logBtn = document.createElement('button');
+        logBtn.id = 'btn-score-log';
+        logBtn.type = 'button';
+        logBtn.className = 'btn-mode';
+        logBtn.textContent = '📋 Log';
+        logBtn.title = 'Ver registro de puntajes y contacto con la bola roja';
+        logBtn.addEventListener('click', () => {
+            renderScoreLog();
+            logOverlay.style.display = 'flex';
+        });
+
+        // Auto-run Arrime or Random start when clicking Carambola, Casín, or Reiniciar
+        document.addEventListener('click', (e) => {
+            const b = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (!b || b.id === 'bt-winner-restart' || b.id === 'bt-winner-arrime') return;
+            const txt = (b.textContent || '').trim().toLowerCase();
+            if (txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt.includes('reiniciar')) {
+                setTimeout(() => {
+                    if (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin') {
+                        startNewMatchBySetting();
+                    }
+                }, 140);
+            }
+        });
+
         if (vcrGroup) {
+            vcrGroup.appendChild(startModeBtn);
+            vcrGroup.appendChild(logBtn);
             vcrGroup.appendChild(rulesBtn);
             vcrGroup.appendChild(fsBtn);
         } else {

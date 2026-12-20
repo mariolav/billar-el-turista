@@ -632,7 +632,7 @@ canvas.addEventListener('mousemove', (e) => {
         STATE.waitFeltAfterTrick = false;
     }
 
-    if (lastMouseX !== null && Math.hypot(mx - lastMouseX, my - lastMouseY) < 4) {
+    if (lastMouseX !== null && Math.hypot(mx - lastMouseX, my - lastMouseY) < 1) {
         return;
     }
 
@@ -651,7 +651,9 @@ canvas.addEventListener('mousemove', (e) => {
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
 
-            const smoothing = Math.min(0.45, Math.max(0.12, dist / 350));
+            // Distance-based precision: fast swing near the ball, ultra-fine micro-steps at the back of the stick
+            const t = Math.min(1, Math.max(0, (dist - 80) / 360));
+            const smoothing = 0.42 - t * 0.36; // 0.42 close -> 0.06 at back of stick
             STATE.aimAngle += diff * smoothing;
         }
     }
