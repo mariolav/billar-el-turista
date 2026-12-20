@@ -191,7 +191,8 @@
             if (!name) return;
 
             window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(`Turno de ${name}`);
+            // const utter = new SpeechSynthesisUtterance(`Turno de ${name}`);
+			const utter = new SpeechSynthesisUtterance(name);
             utter.lang = selectedVoice ? selectedVoice.lang : 'es-UY';
             if (selectedVoice) utter.voice = selectedVoice;
             utter.pitch = 0.78;
