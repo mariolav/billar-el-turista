@@ -1,18 +1,24 @@
 /* =========================================================
-   BAR EL TURISTA v0.1.0.12 — Complete All-in-One Upgrade
-   1. Full-Width Widescreen Floor & Max Table Size
-   2. Separador de Banda (Rail Spacer Tool)
-   3. Male Voice Turn Announcer
-   4. Default Speed 75%
-   5. Disappearing Cue Watchdog & Reiniciar Unlock
-   6. Official 5-Spot Carambola Markings + Faint Salida Line
-   7. Uniform Deep-Green Felt (no gradient / no color banding)
-   8. Simplified Rules Modal (Carambola & Casín — ES / EN)
-   9. Auto-Fullscreen on First Click + Fullscreen Toggle (⛶)
+   BAR EL TURISTA — Lightweight All-in-One Upgrade
+   (Reads version automatically from window.APP_VERSION)
+   1. Syncs #app-version badge from window.APP_VERSION
+   2. Full-Width Widescreen Floor & Max Table Size
+   3. Separador de Banda (Rail Spacer Tool)
+   4. Male Voice Turn Announcer
+   5. Default Speed 75%
+   6. Cue Watchdog & Reiniciar Unlock (Trucos-safe)
+   7. Simplified Rules Modal (Carambola & Casín — ES / EN)
+   8. Auto-Fullscreen on First Click + Toggle (⛶)
    ========================================================= */
 
 (function () {
     function initUpgrade() {
+        // 0. SYNC VISIBLE VERSION BADGE FROM SINGLE SOURCE (window.APP_VERSION)
+        if (window.APP_VERSION) {
+            const verEl = document.getElementById('app-version');
+            if (verEl) verEl.textContent = 'v' + window.APP_VERSION;
+        }
+
         const canvas = document.querySelector('canvas');
         if (!canvas || typeof STATE === 'undefined' || typeof TABLE === 'undefined') {
             setTimeout(initUpgrade, 200);
@@ -144,30 +150,6 @@
             }
         });
 
-        setInterval(() => {
-            const canUse =
-                !STATE.shotInProgress &&
-                !STATE.aiThinking &&
-                !STATE.trickDemoRunning &&
-                !STATE.isInstantReplay &&
-                (STATE.currentTurn === 'player' || STATE.gameMode === 'trucos' || STATE.gameMode === 'clases');
-
-            if (!canUse) {
-                btn.style.display = 'none';
-                return;
-            }
-
-            const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
-            if (!cue) {
-                btn.style.display = 'none';
-                return;
-            }
-
-            const prox = getRailProximity(cue);
-            const isNearAnyRail = prox.nearLeft || prox.nearRight || prox.nearTop || prox.nearBottom;
-            btn.style.display = isNearAnyRail ? 'flex' : 'none';
-        }, 200);
-
         // 4. MALE VOICE TURN ANNOUNCER ("Turno de ...")
         let voiceEnabled = true;
         let selectedVoice = null;
@@ -195,25 +177,10 @@
         }
 
         function getActiveSpeakerName(turn) {
-            const selPlayer = document.querySelector('select[id*="player"], select[onchange*="Player"], #player-select');
-            const selAI = document.querySelector('select[id*="ai"], select[id*="opp"], select[onchange*="AI"], #ai-select');
-
             if (turn === 'player') {
-                if (STATE.playerName) return STATE.playerName;
-                if (selPlayer && selPlayer.selectedOptions[0]) {
-                    return selPlayer.selectedOptions[0].textContent.replace(/^SOS:\s*/i, '').trim();
-                }
-                const el = document.querySelector('.left-panel h2, .left-panel .player-name');
-                return el ? el.textContent.trim() : 'Jugador';
-            } else {
-                if (STATE.aiName) return STATE.aiName;
-                if (STATE.opponentName) return STATE.opponentName;
-                if (selAI && selAI.selectedOptions[0]) {
-                    return selAI.selectedOptions[0].textContent.replace(/^VS:\s*/i, '').replace(/\s*\(.*?\)/g, '').trim();
-                }
-                const el = document.querySelector('.right-panel h2, .right-panel .player-name');
-                return el ? el.textContent.trim() : 'Contrario';
+                return STATE.playerName || 'Jugador';
             }
+            return STATE.aiName || STATE.opponentName || 'Contrario';
         }
 
         function announceTurn(turn) {
@@ -241,19 +208,7 @@
                     announceTurn(STATE.currentTurn);
                 }
             }
-        }, { once: false });
-
-        setInterval(() => {
-            if (STATE.isInstantReplay || STATE.trickDemoRunning) return;
-            if (STATE.gameMode !== 'carambola' && STATE.gameMode !== 'casin') {
-                lastAnnouncedTurn = null;
-                return;
-            }
-            if (STATE.currentTurn && STATE.currentTurn !== lastAnnouncedTurn) {
-                lastAnnouncedTurn = STATE.currentTurn;
-                announceTurn(STATE.currentTurn);
-            }
-        }, 180);
+        });
 
         const vcrGroup = document.querySelector('.vcr-group');
 
@@ -291,14 +246,12 @@
                 velSlider.dispatchEvent(new Event('input', { bubbles: true }));
                 velSlider.dispatchEvent(new Event('change', { bubbles: true }));
             }
-            if (typeof STATE.speedMultiplier !== 'undefined') STATE.speedMultiplier = 0.75;
-            if (typeof STATE.simSpeed !== 'undefined') STATE.simSpeed = 0.75;
-            if (typeof STATE.ballSpeed !== 'undefined') STATE.ballSpeed = 0.75;
+            if (typeof STATE.motionSpeed !== 'undefined') STATE.motionSpeed = 0.75;
         }
         setDefaultSpeed75();
         setTimeout(setDefaultSpeed75, 150);
 
-        // 6. FIX DISAPPEARING CUE AFTER DEMO + HARD-RESET ON REINICIAR / MODE SWITCH
+        // 6. CUE UNLOCK ON REINICIAR / MODE SWITCH (leaves Trucos auto-demo untouched)
         function forceUnlockCueState() {
             STATE.trickDemoRunning = false;
             STATE.isInstantReplay = false;
@@ -313,10 +266,7 @@
             }
             if (Array.isArray(STATE.balls)) {
                 STATE.balls.forEach(b => {
-                    b.vx = 0;
-                    b.vy = 0;
-                    b.spinX = 0;
-                    b.spinY = 0;
+                    b.vx = 0; b.vy = 0; b.spinX = 0; b.spinY = 0;
                 });
             }
         }
@@ -325,153 +275,77 @@
             const b = e.target && e.target.closest ? e.target.closest('button') : null;
             if (!b) return;
             const txt = (b.textContent || '').trim().toLowerCase();
-            if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt === 'clases' || txt === 'trucos') {
+            if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt === 'clases') {
                 forceUnlockCueState();
                 setTimeout(forceUnlockCueState, 80);
             }
         }, true);
 
+        // SINGLE LIGHTWEIGHT 250ms TICKER (handles Rail Spacer, Voice Announcer, & Stuck-Cue Watchdog)
         let stillTicks = 0;
         setInterval(() => {
+            // A) Voice turn announcer
+            if (!STATE.isInstantReplay && !STATE.trickDemoRunning) {
+                if (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin') {
+                    if (STATE.currentTurn && STATE.currentTurn !== lastAnnouncedTurn) {
+                        lastAnnouncedTurn = STATE.currentTurn;
+                        announceTurn(STATE.currentTurn);
+                    }
+                } else {
+                    lastAnnouncedTurn = null;
+                }
+            }
+
+            // B) Rail spacer button visibility
+            const canUseSpacer =
+                !STATE.shotInProgress &&
+                !STATE.aiThinking &&
+                !STATE.trickDemoRunning &&
+                !STATE.isInstantReplay &&
+                (
+                    STATE.gameMode === 'carambola' ||
+                    STATE.gameMode === 'casin' ||
+                    STATE.gameMode === 'clases' ||
+                    (STATE.gameMode === 'trucos' && STATE.trickTryMode)
+                ) &&
+                STATE.currentTurn === 'player';
+
+            if (!canUseSpacer) {
+                btn.style.display = 'none';
+            } else {
+                const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
+                if (!cue) {
+                    btn.style.display = 'none';
+                } else {
+                    const prox = getRailProximity(cue);
+                    btn.style.display = (prox.nearLeft || prox.nearRight || prox.nearTop || prox.nearBottom) ? 'flex' : 'none';
+                }
+            }
+
+            // C) Stuck-flag watchdog (only clears after 2.5s of zero motion)
             const stuckFlag = STATE.trickDemoRunning || STATE.isInstantReplay || STATE.shotInProgress;
             if (!stuckFlag) {
                 stillTicks = 0;
-                return;
-            }
-            const anyMoving = Array.isArray(STATE.balls) && STATE.balls.some(b =>
-                Math.hypot(b.vx || 0, b.vy || 0) > 0.08
-            );
-            if (!anyMoving) {
-                stillTicks++;
-                if (stillTicks >= 10 && !STATE.isCharging) {
-                    STATE.trickDemoRunning = false;
-                    STATE.isInstantReplay = false;
-                    STATE.shotInProgress = false;
-                    STATE.aiThinking = false;
+            } else {
+                const anyMoving = Array.isArray(STATE.balls) && STATE.balls.some(b =>
+                    Math.hypot(b.vx || 0, b.vy || 0) > 0.08
+                );
+                if (!anyMoving && !STATE.aiCueVisible) {
+                    stillTicks++;
+                    if (stillTicks >= 10 && !STATE.isCharging) {
+                        STATE.trickDemoRunning = false;
+                        STATE.isInstantReplay = false;
+                        STATE.shotInProgress = false;
+                        STATE.aiThinking = false;
+                        stillTicks = 0;
+                    }
+                } else {
                     stillTicks = 0;
                 }
-            } else {
-                stillTicks = 0;
             }
         }, 250);
 
-        // 7. OFFICIAL 5-SPOT CARAMBOLA MARKINGS + FAINT SALIDA LINE
-        function drawCarambolaSpots(ctx) {
-            if (STATE.gameMode === 'casin') return;
-
-            const playX = TABLE.OFFSET_X + TABLE.RAIL;
-            const playY = TABLE.OFFSET_Y + TABLE.RAIL;
-            const playW = TABLE.WIDTH - TABLE.RAIL * 2;
-            const playH = TABLE.HEIGHT - TABLE.RAIL * 2;
-
-            const leftX = playX + playW * 0.25;         // 71 cm from left short rail (1 spot)
-            const centerX = playX + playW * 0.50;       // Center spot (1 spot)
-            const rightX = playX + playW * 0.75;        // 71 cm from right short rail (3 salida spots)
-            const midY = playY + playH * 0.50;
-            const sideOffset = playH * (18.25 / 142);   // Official 18.25 cm offset
-
-            const spots = [
-                { x: leftX, y: midY },
-                { x: centerX, y: midY },
-                { x: rightX, y: midY },
-                { x: rightX, y: midY - sideOffset },
-                { x: rightX, y: midY + sideOffset }
-            ];
-
-            ctx.save();
-            // Subtle, faint chalk salida line
-            ctx.strokeStyle = 'rgba(255, 250, 230, 0.055)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(rightX, playY + 6);
-            ctx.lineTo(rightX, playY + playH - 6);
-            ctx.stroke();
-
-            for (const s of spots) {
-                ctx.beginPath();
-                ctx.arc(s.x, s.y, 3.2, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-                ctx.fill();
-
-                ctx.beginPath();
-                ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(248, 244, 226, 0.72)';
-                ctx.fill();
-            }
-            ctx.restore();
-        }
-
-        if (typeof Ball !== 'undefined' && Ball.prototype && typeof Ball.prototype.draw === 'function' && !Ball.prototype._spotsWrapped) {
-            const origBallDraw = Ball.prototype.draw;
-            Ball.prototype.draw = function (ctxArg) {
-                if (Array.isArray(STATE.balls) && this === STATE.balls[0]) {
-                    const c = ctxArg || canvas.getContext('2d');
-                    if (c) drawCarambolaSpots(c);
-                }
-                return origBallDraw.apply(this, arguments);
-            };
-            Ball.prototype._spotsWrapped = true;
-        }
-
-        // 8. UNIFORM DEEP-GREEN FELT (flattens any radial, linear, or cached felt gradient)
-        function isGreenFeltColor(str) {
-            if (typeof str !== 'string') return false;
-            const s = str.trim().toLowerCase();
-            const hex = s.match(/^#([0-9a-f]{6})$/);
-            if (hex) {
-                const r = parseInt(hex[1].slice(0, 2), 16);
-                const g = parseInt(hex[1].slice(2, 4), 16);
-                const b = parseInt(hex[1].slice(4, 6), 16);
-                return g > r + 15 && g > b + 5;
-            }
-            const rgb = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-            if (rgb) {
-                const r = +rgb[1], g = +rgb[2], b = +rgb[3];
-                return g > r + 15 && g > b + 5;
-            }
-            return false;
-        }
-
-        const ctx = canvas.getContext('2d');
-        if (ctx && !ctx._flatFeltWrapped) {
-            const origFillRect = ctx.fillRect.bind(ctx);
-            ctx.fillRect = function (x, y, w, h) {
-                const playX = TABLE.OFFSET_X + TABLE.RAIL;
-                const playY = TABLE.OFFSET_Y + TABLE.RAIL;
-                const playW = TABLE.WIDTH - TABLE.RAIL * 2;
-                const playH = TABLE.HEIGHT - TABLE.RAIL * 2;
-
-                if (
-                    Math.abs(x - playX) < 15 &&
-                    Math.abs(y - playY) < 15 &&
-                    Math.abs(w - playW) < 30 &&
-                    Math.abs(h - playH) < 30
-                ) {
-                    const prevStyle = ctx.fillStyle;
-                    ctx.fillStyle = '#114f31';
-                    origFillRect(x, y, w, h);
-                    ctx.fillStyle = prevStyle;
-                    return;
-                }
-                return origFillRect(x, y, w, h);
-            };
-
-            const origCreateRadial = ctx.createRadialGradient.bind(ctx);
-            ctx.createRadialGradient = function (x0, y0, r0, x1, y1, r1) {
-                const grad = origCreateRadial(x0, y0, r0, x1, y1, r1);
-                if (r1 > 120) {
-                    const origAddStop = grad.addColorStop.bind(grad);
-                    grad.addColorStop = function (offset, color) {
-                        return origAddStop(offset, isGreenFeltColor(color) ? '#114f31' : color);
-                    };
-                }
-                return grad;
-            };
-
-            ctx._flatFeltWrapped = true;
-        }
-
-        // 9. SIMPLIFIED BILINGUAL RULES MODAL (CARAMBOLA & CASÍN — ES / EN)
+        // 7. SIMPLIFIED BILINGUAL RULES MODAL (CARAMBOLA & CASÍN — ES / EN)
         const rulesStyle = document.createElement('style');
         rulesStyle.textContent = `
             #bt-rules-overlay {
@@ -709,7 +583,7 @@
             overlay.style.display = 'flex';
         });
 
-        // 10. AUTO-FULLSCREEN ON FIRST CLICK + FULLSCREEN TOGGLE BUTTON (⛶)
+        // 8. AUTO-FULLSCREEN ON FIRST CLICK + FULLSCREEN TOGGLE BUTTON (⛶)
         let userExitedFullscreen = false;
         let autoFsAttempted = false;
 
@@ -745,7 +619,6 @@
             fsBtn.title = document.fullscreenElement ? 'Salir de pantalla completa / Exit Fullscreen' : 'Pantalla completa / Fullscreen';
         });
 
-        // Browsers require a user gesture to enter fullscreen: trigger automatically on first click
         window.addEventListener('pointerdown', (e) => {
             if (autoFsAttempted || userExitedFullscreen || document.fullscreenElement) return;
             if (e.target && e.target.closest && e.target.closest('#btn-fullscreen-toggle')) return;

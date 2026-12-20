@@ -86,19 +86,11 @@ function syncBallColorDropdown() {
 
     if (isPractice) return;
 
-    if (STATE.gameMode === 'carambola') {
-        setSel.innerHTML = `
-            <option value="traditional">Bolas: Tradicional</option>
-            <option value="modern">Bolas: Moderna (Puntos)</option>
-        `;
-        if (STATE.ballSet === 'competition') STATE.ballSet = 'modern';
-    } else {
-        setSel.innerHTML = `
-            <option value="traditional">Bolas: Tradicional</option>
-            <option value="competition">Bolas: Competición</option>
-            <option value="modern">Bolas: Moderna (Puntos)</option>
-        `;
-    }
+    setSel.innerHTML = `
+        <option value="traditional">Bolas: Tradicional (Blancas)</option>
+        <option value="competition">Bolas: Sin Puntos (Blanca/Amarilla/Roja)</option>
+        <option value="modern">Bolas: Moderna (Con Puntos)</option>
+    `;
     setSel.value = STATE.ballSet;
 
     if (STATE.ballSet === 'traditional') {
@@ -129,14 +121,24 @@ function setLesson(lesson) {
 }
 
 function setMode(mode) {
+    if (trickDemoInterval) {
+        clearInterval(trickDemoInterval);
+        trickDemoInterval = null;
+    }
     STATE.gameMode = mode;
+    STATE.trickDemoRunning = false;
+    STATE.trickTryMode = false;
     document.getElementById('btn-carambola').classList.toggle('active', mode === 'carambola');
     document.getElementById('btn-casin').classList.toggle('active', mode === 'casin');
     document.getElementById('btn-clases').classList.toggle('active', mode === 'clases');
     const btnTrucos = document.getElementById('btn-trucos');
     if (btnTrucos) btnTrucos.classList.toggle('active', mode === 'trucos');
     syncBallColorDropdown();
-    resetTable();
+    if (mode === 'trucos') {
+        runTrickDemo();
+    } else {
+        resetTable();
+    }
 }
 
 function setPlayerBallColor(color) {
@@ -377,12 +379,17 @@ function setupTrick(midX, midY, r) {
 
 function setTrick(trickId) {
     STATE.currentTrick = trickId;
-    STATE.trickDemoRunning = false;
-    resetTable();
+    STATE.trickTryMode = false;
+    runTrickDemo();
 }
 
 function tryTrickAgain() {
+    if (trickDemoInterval) {
+        clearInterval(trickDemoInterval);
+        trickDemoInterval = null;
+    }
     STATE.trickDemoRunning = false;
+    STATE.trickTryMode = true;
     resetTable();
     STATE.waitFeltAfterTrick = true;
     lastMouseX = null;
@@ -394,8 +401,12 @@ function tryTrickAgain() {
 let trickDemoInterval = null;
 function runTrickDemo() {
     if (STATE.gameMode !== 'trucos') return;
-    if (trickDemoInterval) clearInterval(trickDemoInterval);
+    if (trickDemoInterval) {
+        clearInterval(trickDemoInterval);
+        trickDemoInterval = null;
+    }
 
+    STATE.trickTryMode = false;
     STATE.trickDemoRunning = true;
     resetTable();
 
@@ -405,46 +416,39 @@ function runTrickDemo() {
     STATE.spinY = tr.sy;
     updateSpinUI();
 
-    // Compute TV-broadcast telestrator path & numbered hit markers before shooting
-	const cue = getActiveCueBall();
-    if (STATE.showTrickPath && cue && typeof simulateTrickTelestrator === 'function') {
-        STATE.trickTelestrator = simulateTrickTelestrator(
-            cue, targetAngle, tr.demoForce, tr.sx, tr.sy, tr.curve, 260
-        );
-    } else {
-        STATE.trickTelestrator = null;
-    }
+    // Telestrator / Chambon path disabled for smoother performance
+    STATE.trickTelestrator = null;
 
-    setStatus(`📺 PLAN DE JUGADA — ${tr.title}: mirá los puntos marcados (1, 2, 3...) antes del tiro...`);
+    setStatus(`🏆 DEMO CAMPEONATO — ${tr.title}: ¡Ahí va el tiro!`);
 
     const visualPower = Math.min(STATE.maxPower, (tr.demoForce / 24) * STATE.maxPower);
     STATE.aiCueVisible = true;
     STATE.aiCuePullBack = 0;
-    STATE.aimAngle = targetAngle - 0.18;
+    STATE.aimAngle = targetAngle - 0.14;
 
     let step = 0;
     trickDemoInterval = setInterval(() => {
         if (STATE.gameMode !== 'trucos' || !STATE.trickDemoRunning) {
             clearInterval(trickDemoInterval);
+            trickDemoInterval = null;
             STATE.aiCueVisible = false;
             return;
         }
         step++;
-        if (step <= 28) {
-            STATE.aimAngle += (targetAngle - STATE.aimAngle) * 0.18;
-        } else if (step <= 45) {
-            if (step === 32) setStatus(`🏆 DEMO CAMPEONATO — ${tr.title}: ¡Ahí va el tiro!`);
-        } else if (step <= 61) {
-            STATE.aiCuePullBack = ((step - 45) / 16) * (visualPower * 1.5);
-        } else if (step <= 65) {
+        if (step <= 18) {
+            STATE.aimAngle += (targetAngle - STATE.aimAngle) * 0.22;
+        } else if (step <= 32) {
+            STATE.aiCuePullBack = ((step - 18) / 14) * (visualPower * 1.5);
+        } else if (step <= 36) {
             STATE.aiCuePullBack *= 0.25;
         } else {
             clearInterval(trickDemoInterval);
+            trickDemoInterval = null;
             STATE.aiCueVisible = false;
             STATE.aiCuePullBack = 0;
             executeShotForce(tr.demoForce, targetAngle, tr.sx, tr.sy, tr.curve);
         }
-    }, 30);
+    }, 28);
 }
 
 function resetTable() {
@@ -490,6 +494,11 @@ function resetTable() {
             STATE.balls.push(new Ball(midX - 180, midY, r, 'white', 'white', false));
             STATE.balls.push(new Ball(midX + 180, midY - 30, r, 'white', 'white_dotted', false));
             STATE.balls.push(new Ball(midX + 90, midY + 45, r, 'red', 'red', false));
+        } else if (STATE.ballSet === 'competition') {
+            // Carambola Sin Puntos: Plain White, Yellow, and Red (no spin dots)
+            STATE.balls.push(new Ball(midX - 180, midY, r, 'white', 'white', false));
+            STATE.balls.push(new Ball(midX + 180, midY - 30, r, 'yellow', 'yellow', false));
+            STATE.balls.push(new Ball(midX + 90, midY + 45, r, 'red', 'red', false));
         } else {
             // Carambola Moderna: White & Yellow with 6 red spots, plain Red
             STATE.balls.push(new Ball(midX - 180, midY, r, 'white', 'white', true));
@@ -529,104 +538,9 @@ function executeShotForce(force, angle, sx, sy, curve = 0) {
     const cue = getActiveCueBall();
     if (!cue || force < 0.6) return;
 
-// Snapshot exact starting positions & shot parameters so the user can save/replay any nice shot
-    STATE.lastShotRecord = {
-        gameMode: STATE.gameMode,
-        ballSet: STATE.ballSet,
-        cueType: cue.type,
-        angle,
-        force,
-        sx,
-        sy,
-        curve,
-        balls: STATE.balls.map(b => ({
-            x: b.x, y: b.y, r: b.r, color: b.color, type: b.type, hasProDots: b.hasProDots
-        })),
-        pins: STATE.pins.map(p => ({ x: p.x, y: p.y, isCenter: p.isCenter }))
-    };
-	
-	if (STATE.currentTurn === 'player') {
-        const nx = Math.cos(angle);
-        const ny = Math.sin(angle);
-        const seg1 = castLaserRay(cue.x, cue.y, nx, ny, cue, 1200);
- /*        STATE.lastShotDebug = {
-            x1: cue.x,
-            y1: cue.y,
-            x2: seg1.x,
-            y2: seg1.y
-        }; */
-	// Clear previous debug line whenever anyone shoots
+    // Saving / VCR snapshot & heavy debug trajectory disabled for maximum smoothness
     STATE.lastShotDebug = null;
-	STATE.trickTelestrator = null;
-
-    if (STATE.currentTurn === 'player' && STATE.debugLines) {
-        if (STATE.chambonHelp) {
-            STATE.lastShotDebug = {
-                type: 'chambon',
-                simBalls: simulateChambonTrajectory(cue, angle, sx, sy, 160, force)
-            };
-        } else {
-            const nx = Math.cos(angle);
-            const ny = Math.sin(angle);
-            const seg1 = castLaserRay(cue.x, cue.y, nx, ny, cue, 1200);
-            const debug = { type: 'laser', seg1, postCue: null, postTarget: null };
-
-            if (seg1.hitType === 'ball' && seg1.hitBall) {
-                const target = seg1.hitBall;
-                const dx = target.x - seg1.x;
-                const dy = target.y - seg1.y;
-                const dist = Math.hypot(dx, dy) || 1;
-                const hitNx = dx / dist;
-                const hitNy = dy / dist;
-
-                debug.postTarget = {
-                    x1: target.x, y1: target.y,
-                    x2: target.x + hitNx * 140, y2: target.y + hitNy * 140
-                };
-
-                const dot = hitNx * nx + hitNy * ny;
-                let cueVx = nx - dot * hitNx;
-                let cueVy = ny - dot * hitNy;
-                if (Math.abs(sy) > 0.08) {
-                    cueVx += nx * (0.58 * sy);
-                    cueVy += ny * (0.58 * sy);
-                }
-                const cueLen = Math.hypot(cueVx, cueVy);
-                if (cueLen > 0.05) {
-                    debug.postCue = {
-                        x1: seg1.x, y1: seg1.y,
-                        x2: seg1.x + (cueVx / cueLen) * 140,
-                        y2: seg1.y + (cueVy / cueLen) * 140
-                    };
-                }
-            } else if (seg1.hitType === 'wall') {
-                const left = TABLE.OFFSET_X + TABLE.RAIL + cue.r;
-                const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cue.r;
-                const top = TABLE.OFFSET_Y + TABLE.RAIL + cue.r;
-                const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cue.r;
-
-                const hitL = seg1.hitSide === 'L' || seg1.hitSide === 'left' || Math.abs(seg1.x - left) < 2;
-                const hitR = seg1.hitSide === 'R' || seg1.hitSide === 'right' || Math.abs(seg1.x - right) < 2;
-                const hitT = seg1.hitSide === 'T' || seg1.hitSide === 'top' || Math.abs(seg1.y - top) < 2;
-                const hitB = seg1.hitSide === 'B' || seg1.hitSide === 'bottom' || Math.abs(seg1.y - bottom) < 2;
-
-                let rdx = (hitL || hitR) ? -nx : nx;
-                let rdy = (hitT || hitB) ? -ny : ny;
-                const eng = sx * 0.42;
-                if (hitL) rdy -= eng;
-                else if (hitR) rdy += eng;
-                else if (hitT) rdx += eng;
-                else if (hitB) rdx -= eng;
-
-                const rLen = Math.hypot(rdx, rdy) || 1;
-                const seg2 = castLaserRay(seg1.x, seg1.y, rdx / rLen, rdy / rLen, cue, 260);
-                debug.postCue = { x1: seg1.x, y1: seg1.y, x2: seg2.x, y2: seg2.y };
-            }
-
-            STATE.lastShotDebug = debug;
-        }
-    }	
-    }
+    STATE.trickTelestrator = null;
     cue.vx = Math.cos(angle) * force;
     cue.vy = Math.sin(angle) * force;
     cue.spinX = sx;
@@ -783,7 +697,8 @@ canvas.addEventListener('mousedown', (e) => {
         return;
     }
     if (e.button !== 0) return;
-    if (STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress) return;
+    if (STATE.gameMode === 'trucos' && !STATE.trickTryMode) return;
+    if (STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress || STATE.trickDemoRunning) return;
     STATE.aimLocked = true;
     STATE.isCharging = true;
     STATE.power = 0;
@@ -814,7 +729,8 @@ canvas.addEventListener('touchstart', (e) => {
         return;
     }
     if (e.touches.length !== 1) return;
-    if (STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress) return;
+    if (STATE.gameMode === 'trucos' && !STATE.trickTryMode) return;
+    if (STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress || STATE.trickDemoRunning) return;
 
     const touch = e.touches[0];
     const rect = canvas.getBoundingClientRect();
@@ -1081,45 +997,57 @@ function drawLaserAim(cue, nx, ny) {
     ctx.restore();
 }
 
-function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+// Offscreen cached background (wooden floor + table + diamonds + spots)
+// Rendered ONCE whenever size or mode changes -> massive FPS boost on slower PCs
+let _bgCache = null;
+let _bgCacheKey = '';
 
-    // Lighter warm bar wood floor (better contrast for table & cue)
-    ctx.fillStyle = '#5c3d24';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (let i = 0; i < canvas.height; i += 32) {
-        ctx.fillStyle = (i % 64 === 0) ? '#7a5436' : '#704c2f';
-        ctx.fillRect(0, i, canvas.width, 30);
+function ensureBackgroundCache() {
+    const key = `${canvas.width}x${canvas.height}_${TABLE.OFFSET_X}_${TABLE.OFFSET_Y}_${STATE.gameMode === 'casin' ? 'casin' : 'caram'}`;
+    if (_bgCache && _bgCacheKey === key) return _bgCache;
+
+    _bgCache = document.createElement('canvas');
+    _bgCache.width = canvas.width;
+    _bgCache.height = canvas.height;
+    const bctx = _bgCache.getContext('2d');
+
+    // Warm bar wood floor
+    bctx.fillStyle = '#5c3d24';
+    bctx.fillRect(0, 0, _bgCache.width, _bgCache.height);
+    for (let i = 0; i < _bgCache.height; i += 32) {
+        bctx.fillStyle = (i % 64 === 0) ? '#7a5436' : '#704c2f';
+        bctx.fillRect(0, i, _bgCache.width, 30);
     }
 
     // Table shadow & wood frame
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fillRect(TABLE.OFFSET_X + 6, TABLE.OFFSET_Y + 8, TABLE.WIDTH, TABLE.HEIGHT);
-    ctx.fillStyle = '#1f0d05';
-    ctx.fillRect(TABLE.OFFSET_X, TABLE.OFFSET_Y, TABLE.WIDTH, TABLE.HEIGHT);
-    ctx.fillStyle = '#3a1a09';
-    ctx.fillRect(TABLE.OFFSET_X + 6, TABLE.OFFSET_Y + 6, TABLE.WIDTH - 12, TABLE.HEIGHT - 12);
+    bctx.fillStyle = 'rgba(0,0,0,0.45)';
+    bctx.fillRect(TABLE.OFFSET_X + 6, TABLE.OFFSET_Y + 8, TABLE.WIDTH, TABLE.HEIGHT);
+    bctx.fillStyle = '#1f0d05';
+    bctx.fillRect(TABLE.OFFSET_X, TABLE.OFFSET_Y, TABLE.WIDTH, TABLE.HEIGHT);
+    bctx.fillStyle = '#3a1a09';
+    bctx.fillRect(TABLE.OFFSET_X + 6, TABLE.OFFSET_Y + 6, TABLE.WIDTH - 12, TABLE.HEIGHT - 12);
 
-    // Cushion & felt
-    ctx.fillStyle = '#113321';
-    ctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL - 3, TABLE.OFFSET_Y + TABLE.RAIL - 3, TABLE.PLAY_W + 6, TABLE.PLAY_H + 6);
-    ctx.fillStyle = '#114f31';
-    ctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, TABLE.PLAY_W, TABLE.PLAY_H);
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(TABLE.OFFSET_X + TABLE.RAIL + 1.5, TABLE.OFFSET_Y + TABLE.RAIL + 1.5, TABLE.PLAY_W - 3, TABLE.PLAY_H - 3);
+    // Cushion & uniform deep-green felt
+    bctx.fillStyle = '#113321';
+    bctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL - 3, TABLE.OFFSET_Y + TABLE.RAIL - 3, TABLE.PLAY_W + 6, TABLE.PLAY_H + 6);
+    bctx.fillStyle = '#114f31';
+    bctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, TABLE.PLAY_W, TABLE.PLAY_H);
+    bctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    bctx.lineWidth = 3;
+    bctx.strokeRect(TABLE.OFFSET_X + TABLE.RAIL + 1.5, TABLE.OFFSET_Y + TABLE.RAIL + 1.5, TABLE.PLAY_W - 3, TABLE.PLAY_H - 3);
 
     // 3D beveled top/left cushion lip
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    ctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, TABLE.PLAY_W, 7);
-    ctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, 7, TABLE.PLAY_H);
+    bctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    bctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, TABLE.PLAY_W, 7);
+    bctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, 7, TABLE.PLAY_H);
+
     // Diamonds
-    ctx.fillStyle = '#eadebd';
+    bctx.fillStyle = '#eadebd';
     const drawDiamond = (x, y) => {
-        ctx.beginPath();
-        ctx.moveTo(x, y - 3.5); ctx.lineTo(x + 3.5, y);
-        ctx.lineTo(x, y + 3.5); ctx.lineTo(x - 3.5, y);
-        ctx.closePath(); ctx.fill();
+        bctx.beginPath();
+        bctx.moveTo(x, y - 3.5); bctx.lineTo(x + 3.5, y);
+        bctx.lineTo(x, y + 3.5); bctx.lineTo(x - 3.5, y);
+        bctx.closePath(); bctx.fill();
     };
     for (let i = 1; i <= 7; i++) {
         drawDiamond(TABLE.OFFSET_X + TABLE.RAIL + (TABLE.PLAY_W * i / 8), TABLE.OFFSET_Y + 13);
@@ -1131,22 +1059,66 @@ function draw() {
     }
 
     // Subtle hidden corner dust chute
-    ctx.fillStyle = 'rgba(8, 20, 13, 0.72)';
-    ctx.beginPath();
-    ctx.moveTo(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL);
-    ctx.lineTo(TABLE.OFFSET_X + TABLE.RAIL + 10, TABLE.OFFSET_Y + TABLE.RAIL);
-    ctx.lineTo(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL + 10);
-    ctx.closePath();
-    ctx.fill();
+    bctx.fillStyle = 'rgba(8, 20, 13, 0.72)';
+    bctx.beginPath();
+    bctx.moveTo(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL);
+    bctx.lineTo(TABLE.OFFSET_X + TABLE.RAIL + 10, TABLE.OFFSET_Y + TABLE.RAIL);
+    bctx.lineTo(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL + 10);
+    bctx.closePath();
+    bctx.fill();
 
     // Permanent 5-pin cross spots
-    ctx.fillStyle = 'rgba(235, 218, 170, 0.45)';
+    bctx.fillStyle = 'rgba(235, 218, 170, 0.45)';
     const midX = TABLE.OFFSET_X + TABLE.WIDTH / 2;
     const midY = TABLE.OFFSET_Y + TABLE.HEIGHT / 2;
     const d = 24;
     [[midX, midY], [midX - d, midY], [midX + d, midY], [midX, midY - d], [midX, midY + d]].forEach(([sx, sy]) => {
-        ctx.beginPath(); ctx.arc(sx, sy, 1.8, 0, Math.PI * 2); ctx.fill();
+        bctx.beginPath(); bctx.arc(sx, sy, 1.8, 0, Math.PI * 2); bctx.fill();
     });
+
+    // Official 5-spot Carambola markings + faint salida line (cached in background)
+    if (STATE.gameMode !== 'casin') {
+        const playX = TABLE.OFFSET_X + TABLE.RAIL;
+        const playY = TABLE.OFFSET_Y + TABLE.RAIL;
+        const playW = TABLE.PLAY_W;
+        const playH = TABLE.PLAY_H;
+        const leftX = playX + playW * 0.25;
+        const centerX = playX + playW * 0.50;
+        const rightX = playX + playW * 0.75;
+        const sideOffset = playH * (18.25 / 142);
+
+        bctx.strokeStyle = 'rgba(255, 250, 230, 0.055)';
+        bctx.lineWidth = 1;
+        bctx.beginPath();
+        bctx.moveTo(rightX, playY + 6);
+        bctx.lineTo(rightX, playY + playH - 6);
+        bctx.stroke();
+
+        const spots = [
+            { x: leftX, y: midY },
+            { x: centerX, y: midY },
+            { x: rightX, y: midY },
+            { x: rightX, y: midY - sideOffset },
+            { x: rightX, y: midY + sideOffset }
+        ];
+        for (const s of spots) {
+            bctx.beginPath();
+            bctx.arc(s.x, s.y, 3.0, 0, Math.PI * 2);
+            bctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+            bctx.fill();
+            bctx.beginPath();
+            bctx.arc(s.x, s.y, 2.0, 0, Math.PI * 2);
+            bctx.fillStyle = 'rgba(248, 244, 226, 0.72)';
+            bctx.fill();
+        }
+    }
+
+    _bgCacheKey = key;
+    return _bgCache;
+}
+
+function draw() {
+    ctx.drawImage(ensureBackgroundCache(), 0, 0);
 
 // Debug: keep the last player laser path visible for screenshots
  /*    if (STATE.lastShotDebug) {
@@ -1252,7 +1224,12 @@ function draw() {
 
     // Cue stick & laser aim (Player or AI)
     const cue = getActiveCueBall();
-    const showPlayerCue = cue && !isMoving() && !STATE.shotInProgress && STATE.currentTurn === 'player' && !STATE.trickDemoRunning;
+    const canShowPlayerCueMode =
+        STATE.gameMode === 'carambola' ||
+        STATE.gameMode === 'casin' ||
+        STATE.gameMode === 'clases' ||
+        (STATE.gameMode === 'trucos' && STATE.trickTryMode);
+    const showPlayerCue = canShowPlayerCueMode && cue && !isMoving() && !STATE.shotInProgress && STATE.currentTurn === 'player' && !STATE.trickDemoRunning;
     const showAICue = cue && !isMoving() && !STATE.shotInProgress && (STATE.currentTurn === 'ai' || STATE.trickDemoRunning) && STATE.aiCueVisible;
 
     if (showPlayerCue || showAICue) {
@@ -1342,10 +1319,9 @@ function loop(timestamp) {
             document.getElementById('power-fill').style.width = `${(STATE.power / STATE.maxPower) * 100}%`;
         }
 
-        // Fixed-timestep physics accumulator: locked to 60 Hz * 4 substeps (240 substeps/sec at 100% speed)
-        // Guarantees identical real-world ball speed on 30 FPS laptops, 60 Hz desktops, and 144 Hz monitors
+        // Fixed-timestep physics accumulator: identical speed on 30 FPS laptops, 60 Hz, and 144 Hz monitors
         const SUBSTEPS = 4;
-        const BASE_SUBSTEPS_PER_SEC = 60 * SUBSTEPS;
+        const BASE_SUBSTEPS_PER_SEC = 72 * SUBSTEPS;
         const speed = STATE.motionSpeed || 1;
 
         substepAccumulator += dt * BASE_SUBSTEPS_PER_SEC * speed;
@@ -1353,7 +1329,24 @@ function loop(timestamp) {
         substepAccumulator -= stepsThisFrame;
 
         for (let s = 0; s < stepsThisFrame; s++) {
-            STATE.balls.forEach(b => b.update(SUBSTEPS));
+            STATE.balls.forEach(b => {
+                b.update(SUBSTEPS);
+                // Crisp low-speed rolling friction + clean stop cutoff (eliminates molasses crawl at the end)
+                const v = Math.hypot(b.vx, b.vy);
+                if (v > 0 && v < 1.8) {
+                    const newV = v - 0.009;
+                    if (newV <= 0.22) {
+                        b.vx = 0;
+                        b.vy = 0;
+                        b.spinX = 0;
+                        b.spinY = 0;
+                    } else {
+                        const scale = newV / v;
+                        b.vx *= scale;
+                        b.vy *= scale;
+                    }
+                }
+            });
             resolveBallCollisions();
             checkPinCollisions();
         }
@@ -1467,6 +1460,8 @@ function resetDefaultPlayers() {
 }
 
 function saveLastShot() {
+    setStatus('💾 Guardado pausado temporalmente para máxima fluidez.');
+    return;
     if (!STATE.lastShotRecord) {
         setStatus('Todavía no hiciste ningún tiro para guardar.');
         return;
@@ -1487,6 +1482,8 @@ function saveLastShot() {
 
 
 function replayLastShot() {
+    setStatus('⏮ Repetición VCR pausada temporalmente para máxima fluidez.');
+    return;
     if (!STATE.lastShotRecord) {
         setStatus('Todavía no hay ninguna jugada para repetir.');
         return;
