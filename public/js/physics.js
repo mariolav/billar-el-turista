@@ -507,6 +507,9 @@ function simulateTrickTelestrator(cueBall, angle, force, sx, sy, curve = 0, maxF
         path: [{ x: b.x, y: b.y }]
     }));
 
+	const cueHitTypes = new Set();
+    let carambolaDone = false;
+
     const markers = []; // { x, y, kind: 'wall'|'ball', label: string, num: number }
     const addMarker = (x, y, kind, label) => {
         const last = markers[markers.length - 1];
@@ -578,6 +581,7 @@ function simulateTrickTelestrator(cueBall, angle, force, sx, sy, curve = 0, maxF
             // Ball collisions
             for (let i = 0; i < simBalls.length; i++) {
                 for (let j = i + 1; j < simBalls.length; j++) {
+					if (carambolaDone) break;
                     const b1 = simBalls[i];
                     const b2 = simBalls[j];
                     const dx = b2.x - b1.x;
@@ -586,6 +590,9 @@ function simulateTrickTelestrator(cueBall, angle, force, sx, sy, curve = 0, maxF
                     const minDist = b1.r + b2.r;
 
                     if (dist < minDist && dist > 0) {
+						if (b1.isCue) cueHitTypes.add(b2.type);
+                        if (b2.isCue) cueHitTypes.add(b1.type);
+                        if (cueHitTypes.size >= 2) carambolaDone = true;
                         const overlap = minDist - dist;
                         const nx = dx / dist;
                         const ny = dy / dist;

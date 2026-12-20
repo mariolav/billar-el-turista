@@ -1,6 +1,12 @@
 /* =========================================================
-   BAR EL TURISTA — Full-Viewport Aiming + Separador de Banda
-   Drop-in script: include right before </body> in index.html
+   BAR EL TURISTA v0.1.0.11 — Complete All-in-One Upgrade
+   1. Full-Width Widescreen Floor & Max Table Size
+   2. Separador de Banda (Rail Spacer Tool)
+   3. Male Voice Turn Announcer
+   4. Default Speed 75%
+   5. Disappearing Cue Watchdog & Reiniciar Unlock
+   6. Official 5-Spot Carambola Markings + Faint Salida Line
+   7. Uniform Deep-Green Felt (no gradient / no color banding)
    ========================================================= */
 
 (function () {
@@ -11,95 +17,70 @@
             return;
         }
 
-        // Helper: map any viewport (clientX, clientY) accurately to internal canvas coordinates
-        // Works even when the mouse is far outside the canvas (full-screen cue leverage!)
-        function getCanvasCoordsFromViewport(clientX, clientY) {
-            const rect = canvas.getBoundingClientRect();
-            // Account for object-fit: contain letterboxing inside the canvas element
-            const canvasAspect = canvas.width / canvas.height;
-            const rectAspect = rect.width / rect.height;
+        function getAvailableArea() {
+            const header = document.querySelector('header');
+            const footer = document.querySelector('footer, .footer-grid, .footer-box');
+            const sidePanels = document.querySelectorAll('.side-panel, .left-panel, .right-panel');
 
-            let renderW = rect.width;
-            let renderH = rect.height;
-            let offsetX = rect.left;
-            let offsetY = rect.top;
+            const headerH = header ? header.getBoundingClientRect().height : 60;
+            const footerH = footer ? footer.getBoundingClientRect().height : 50;
 
-            if (rectAspect > canvasAspect) {
-                renderW = rect.height * canvasAspect;
-                offsetX = rect.left + (rect.width - renderW) / 2;
-            } else {
-                renderH = rect.width / canvasAspect;
-                offsetY = rect.top + (rect.height - renderH) / 2;
-            }
+            let sideW = 0;
+            sidePanels.forEach(p => { sideW += p.getBoundingClientRect().width; });
+            if (sideW === 0) sideW = 240;
 
             return {
-                x: ((clientX - offsetX) / renderW) * canvas.width,
-                y: ((clientY - offsetY) / renderH) * canvas.height
+                availW: Math.max(520, window.innerWidth - sideW - 24),
+                availH: Math.max(320, window.innerHeight - headerH - footerH - 10)
             };
         }
 
-        // 1. FULL-VIEWPORT AIMING:
-        // Allow aiming from anywhere across the entire browser window so you can pull the
-        // mouse far back behind the taco for ultra-fine angle control—even near a rail.
-        window.addEventListener('mousemove', (e) => {
-            if (STATE.shotInProgress || STATE.aiThinking || STATE.trickDemoRunning || STATE.isInstantReplay) return;
-            if (STATE.currentTurn !== 'player' && STATE.gameMode !== 'trucos' && STATE.gameMode !== 'clases') return;
-            if (e.target && e.target.closest && e.target.closest('header, .footer-box, .modal-overlay, .spin-widget, #btn-rail-spacer')) {
-                return;
+        // 1. SIZE INTERNAL FLOOR TO MATCH WIDESCREEN ASPECT RATIO
+        const { availW, availH } = getAvailableArea();
+        const FLOOR_MARGIN_Y = 155;
+        const targetH = TABLE.HEIGHT + FLOOR_MARGIN_Y * 2;
+        const idealW = Math.round(targetH * (availW / availH));
+        const FLOOR_MARGIN_X = Math.max(180, Math.round((idealW - TABLE.WIDTH) / 2));
+
+        const oldOffsetX = TABLE.OFFSET_X;
+        const oldOffsetY = TABLE.OFFSET_Y;
+
+        if (oldOffsetX !== FLOOR_MARGIN_X || oldOffsetY !== FLOOR_MARGIN_Y) {
+            TABLE.OFFSET_X = FLOOR_MARGIN_X;
+            TABLE.OFFSET_Y = FLOOR_MARGIN_Y;
+            canvas.width = TABLE.WIDTH + FLOOR_MARGIN_X * 2;
+            canvas.height = TABLE.HEIGHT + FLOOR_MARGIN_Y * 2;
+
+            const dx = TABLE.OFFSET_X - oldOffsetX;
+            const dy = TABLE.OFFSET_Y - oldOffsetY;
+
+            if (Array.isArray(STATE.balls)) {
+                STATE.balls.forEach(b => { b.x += dx; b.y += dy; });
             }
-
-            const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
-            if (!cue) return;
-
-            const pt = getCanvasCoordsFromViewport(e.clientX, e.clientY);
-            const dx = pt.x - cue.x;
-            const dy = pt.y - cue.y;
-
-            // Only update if cursor is at least a few pixels from the ball center
-            if (Math.hypot(dx, dy) > 4) {
-                STATE.aimAngle = Math.atan2(dy, dx);
+            if (Array.isArray(STATE.pins)) {
+                STATE.pins.forEach(p => { p.x += dx; p.y += dy; });
             }
-        }, true);
+        }
 
-        // Allow starting a shot drag even if the cursor is slightly outside the felt/canvas
-        // (e.g., when pulling back behind a ball that is close to the cushion)
-        window.addEventListener('mousedown', (e) => {
-            if (e.button !== 0) return;
-            if (e.target === canvas) return; // Canvas's own listener already handles direct clicks
-            if (e.target && e.target.closest && e.target.closest('header, .footer-box, .modal-overlay, .side-panel, .left-panel, .right-panel, button, select, input, #btn-rail-spacer')) {
-                return;
+        // 2. SCALE CANVAS TO FILL CENTER VIEWPORT
+        function resizeCanvasDisplay() {
+            const area = getAvailableArea();
+            const ratio = canvas.width / canvas.height;
+            let w = area.availW;
+            let h = w / ratio;
+            if (h > area.availH) {
+                h = area.availH;
+                w = h * ratio;
             }
-            if (STATE.shotInProgress || STATE.aiThinking || STATE.trickDemoRunning || STATE.isInstantReplay) return;
-            if (STATE.currentTurn !== 'player' && STATE.gameMode !== 'trucos' && STATE.gameMode !== 'clases') return;
+            canvas.style.width = Math.floor(w) + 'px';
+            canvas.style.height = Math.floor(h) + 'px';
+        }
 
-            // Forward a synthetic mousedown to the canvas so the existing charge/shoot logic runs seamlessly
-            canvas.dispatchEvent(new MouseEvent('mousedown', {
-                bubbles: true,
-                cancelable: true,
-                clientX: e.clientX,
-                clientY: e.clientY,
-                button: e.button,
-                ctrlKey: e.ctrlKey
-            }));
-        });
+        resizeCanvasDisplay();
+        setTimeout(resizeCanvasDisplay, 200);
+        window.addEventListener('resize', resizeCanvasDisplay);
 
-        window.addEventListener('mouseup', (e) => {
-            if (e.button !== 0 || e.target === canvas) return;
-            if (STATE.isCharging || STATE.isDragging) {
-                canvas.dispatchEvent(new MouseEvent('mouseup', {
-                    bubbles: true,
-                    cancelable: true,
-                    clientX: e.clientX,
-                    clientY: e.clientY,
-                    button: e.button,
-                    ctrlKey: e.ctrlKey
-                }));
-            }
-        });
-
-        // 2. SEPARADOR DE BANDA (Rail Spacer Tool):
-        // Detects when the player's cue ball is frozen/too close to a rail and offers a 1-click
-        // official spacer gauge to nudge it cleanly off the cushion.
+        // 3. SEPARADOR DE BANDA (Rail Spacer Tool)
         const btn = document.createElement('button');
         btn.id = 'btn-rail-spacer';
         btn.type = 'button';
@@ -107,8 +88,8 @@
         btn.title = 'Regla de bola pegada a la banda: separa la bola ligeramente del paño para poder tacar';
         document.body.appendChild(btn);
 
-        const RAIL_THRESHOLD = 18; // px from cushion inner edge to trigger the spacer tool
-        const SPACER_OFFSET = 26;  // px inward from cushion inner edge (approx. 1 ball diameter clearance)
+        const RAIL_THRESHOLD = 18;
+        const SPACER_OFFSET = 26;
 
         function getRailProximity(cue) {
             const left = TABLE.OFFSET_X + TABLE.RAIL + cue.r;
@@ -139,7 +120,6 @@
             if (prox.nearTop) targetY = prox.top + SPACER_OFFSET;
             if (prox.nearBottom) targetY = prox.bottom - SPACER_OFFSET;
 
-            // Safety check: don't overlap another ball
             const wouldOverlap = STATE.balls.some(b =>
                 b !== cue && Math.hypot(b.x - targetX, b.y - targetY) < (cue.r + b.r + 2)
             );
@@ -158,7 +138,6 @@
             }
         });
 
-        // Periodically check if the player's cue ball is close to a rail
         setInterval(() => {
             const canUse =
                 !STATE.shotInProgress &&
@@ -182,6 +161,308 @@
             const isNearAnyRail = prox.nearLeft || prox.nearRight || prox.nearTop || prox.nearBottom;
             btn.style.display = isNearAnyRail ? 'flex' : 'none';
         }, 200);
+
+        // 4. MALE VOICE TURN ANNOUNCER ("Turno de ...")
+        let voiceEnabled = true;
+        let selectedVoice = null;
+        let lastAnnouncedTurn = null;
+        let audioUnlocked = false;
+
+        function pickMaleSpanishVoice() {
+            if (!('speechSynthesis' in window)) return null;
+            const voices = window.speechSynthesis.getVoices() || [];
+            const esVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('es'));
+            if (!esVoices.length) return null;
+
+            const maleHints = ['pablo', 'raul', 'raúl', 'tomas', 'tomás', 'jorge', 'diego', 'carlos', 'alvaro', 'álvaro', 'miguel', 'enrique', 'alonso', 'male', 'hombre', 'google español'];
+            const rioplatense = esVoices.filter(v => /es-(uy|ar|419|mx|es)/i.test(v.lang));
+            const pool = rioplatense.length ? rioplatense : esVoices;
+
+            return pool.find(v => maleHints.some(h => v.name.toLowerCase().includes(h))) || pool[0];
+        }
+
+        if ('speechSynthesis' in window) {
+            selectedVoice = pickMaleSpanishVoice();
+            window.speechSynthesis.onvoiceschanged = () => {
+                selectedVoice = pickMaleSpanishVoice();
+            };
+        }
+
+        function getActiveSpeakerName(turn) {
+            const selPlayer = document.querySelector('select[id*="player"], select[onchange*="Player"], #player-select');
+            const selAI = document.querySelector('select[id*="ai"], select[id*="opp"], select[onchange*="AI"], #ai-select');
+
+            if (turn === 'player') {
+                if (STATE.playerName) return STATE.playerName;
+                if (selPlayer && selPlayer.selectedOptions[0]) {
+                    return selPlayer.selectedOptions[0].textContent.replace(/^SOS:\s*/i, '').trim();
+                }
+                const el = document.querySelector('.left-panel h2, .left-panel .player-name');
+                return el ? el.textContent.trim() : 'Jugador';
+            } else {
+                if (STATE.aiName) return STATE.aiName;
+                if (STATE.opponentName) return STATE.opponentName;
+                if (selAI && selAI.selectedOptions[0]) {
+                    return selAI.selectedOptions[0].textContent.replace(/^VS:\s*/i, '').replace(/\s*\(.*?\)/g, '').trim();
+                }
+                const el = document.querySelector('.right-panel h2, .right-panel .player-name');
+                return el ? el.textContent.trim() : 'Contrario';
+            }
+        }
+
+        function announceTurn(turn) {
+            if (!voiceEnabled || !audioUnlocked || !('speechSynthesis' in window)) return;
+            if (STATE.gameMode !== 'carambola' && STATE.gameMode !== 'casin') return;
+
+            const name = getActiveSpeakerName(turn);
+            if (!name) return;
+
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(`Turno de ${name}`);
+            utter.lang = selectedVoice ? selectedVoice.lang : 'es-UY';
+            if (selectedVoice) utter.voice = selectedVoice;
+            utter.pitch = 0.78;
+            utter.rate = 0.96;
+            utter.volume = 1.0;
+            window.speechSynthesis.speak(utter);
+        }
+
+        window.addEventListener('pointerdown', () => {
+            if (!audioUnlocked) {
+                audioUnlocked = true;
+                if (STATE.currentTurn && lastAnnouncedTurn === null) {
+                    lastAnnouncedTurn = STATE.currentTurn;
+                    announceTurn(STATE.currentTurn);
+                }
+            }
+        }, { once: false });
+
+        setInterval(() => {
+            if (STATE.isInstantReplay || STATE.trickDemoRunning) return;
+            if (STATE.gameMode !== 'carambola' && STATE.gameMode !== 'casin') {
+                lastAnnouncedTurn = null;
+                return;
+            }
+            if (STATE.currentTurn && STATE.currentTurn !== lastAnnouncedTurn) {
+                lastAnnouncedTurn = STATE.currentTurn;
+                announceTurn(STATE.currentTurn);
+            }
+        }, 180);
+
+        const voiceBtn = document.createElement('button');
+        voiceBtn.id = 'btn-voice-toggle';
+        voiceBtn.type = 'button';
+        voiceBtn.className = 'btn-mode';
+        voiceBtn.textContent = '🎙️';
+        voiceBtn.title = 'Voz de anuncio de turno (Activada / Silenciada)';
+        voiceBtn.addEventListener('click', () => {
+            voiceEnabled = !voiceEnabled;
+            voiceBtn.textContent = voiceEnabled ? '🎙️' : '🔇';
+            voiceBtn.style.opacity = voiceEnabled ? '1' : '0.5';
+            if (!voiceEnabled && 'speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        });
+        const vcrGroup = document.querySelector('.vcr-group');
+        if (vcrGroup) {
+            vcrGroup.appendChild(voiceBtn);
+        } else {
+            voiceBtn.style.cssText = 'position:fixed;bottom:58px;right:14px;z-index:950;';
+            document.body.appendChild(voiceBtn);
+        }
+
+        // 5. DEFAULT VELOCIDAD TO 75% ON LOAD
+        function setDefaultSpeed75() {
+            const sliders = Array.from(document.querySelectorAll('header input[type="range"], input[type="range"]'));
+            const velSlider = sliders.find(el =>
+                /vel|speed/i.test(el.id + ' ' + el.name + ' ' + (el.title || '') + ' ' + (el.getAttribute('oninput') || ''))
+            ) || sliders[0];
+
+            if (velSlider) {
+                const maxVal = parseFloat(velSlider.max) || 100;
+                velSlider.value = maxVal <= 2 ? 0.75 : 75;
+                velSlider.dispatchEvent(new Event('input', { bubbles: true }));
+                velSlider.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (typeof STATE.speedMultiplier !== 'undefined') STATE.speedMultiplier = 0.75;
+            if (typeof STATE.simSpeed !== 'undefined') STATE.simSpeed = 0.75;
+            if (typeof STATE.ballSpeed !== 'undefined') STATE.ballSpeed = 0.75;
+        }
+        setDefaultSpeed75();
+        setTimeout(setDefaultSpeed75, 150);
+
+        // 6. FIX DISAPPEARING CUE AFTER DEMO + HARD-RESET ON REINICIAR / MODE SWITCH
+        function forceUnlockCueState() {
+            STATE.trickDemoRunning = false;
+            STATE.isInstantReplay = false;
+            STATE.preReplaySnapshot = null;
+            STATE.shotInProgress = false;
+            STATE.aiThinking = false;
+            STATE.isCharging = false;
+            STATE.isDragging = false;
+            STATE.trickTelestrator = null;
+            if (STATE.currentTurn !== 'player') {
+                STATE.currentTurn = 'player';
+            }
+            if (Array.isArray(STATE.balls)) {
+                STATE.balls.forEach(b => {
+                    b.vx = 0;
+                    b.vy = 0;
+                    b.spinX = 0;
+                    b.spinY = 0;
+                });
+            }
+        }
+
+        document.addEventListener('click', (e) => {
+            const b = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (!b) return;
+            const txt = (b.textContent || '').trim().toLowerCase();
+            if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt === 'clases' || txt === 'trucos') {
+                forceUnlockCueState();
+                setTimeout(forceUnlockCueState, 80);
+            }
+        }, true);
+
+        let stillTicks = 0;
+        setInterval(() => {
+            const stuckFlag = STATE.trickDemoRunning || STATE.isInstantReplay || STATE.shotInProgress;
+            if (!stuckFlag) {
+                stillTicks = 0;
+                return;
+            }
+            const anyMoving = Array.isArray(STATE.balls) && STATE.balls.some(b =>
+                Math.hypot(b.vx || 0, b.vy || 0) > 0.08
+            );
+            if (!anyMoving) {
+                stillTicks++;
+                if (stillTicks >= 10 && !STATE.isCharging) {
+                    STATE.trickDemoRunning = false;
+                    STATE.isInstantReplay = false;
+                    STATE.shotInProgress = false;
+                    STATE.aiThinking = false;
+                    stillTicks = 0;
+                }
+            } else {
+                stillTicks = 0;
+            }
+        }, 250);
+
+        // 7. OFFICIAL 5-SPOT CARAMBOLA MARKINGS + FAINT SALIDA LINE
+        function drawCarambolaSpots(ctx) {
+            if (STATE.gameMode === 'casin') return;
+
+            const playX = TABLE.OFFSET_X + TABLE.RAIL;
+            const playY = TABLE.OFFSET_Y + TABLE.RAIL;
+            const playW = TABLE.WIDTH - TABLE.RAIL * 2;
+            const playH = TABLE.HEIGHT - TABLE.RAIL * 2;
+
+            const leftX = playX + playW * 0.25;         // 71 cm from left short rail (1 spot)
+            const centerX = playX + playW * 0.50;       // Center spot (1 spot)
+            const rightX = playX + playW * 0.75;        // 71 cm from right short rail (3 salida spots)
+            const midY = playY + playH * 0.50;
+            const sideOffset = playH * (18.25 / 142);   // Official 18.25 cm offset
+
+            const spots = [
+                { x: leftX, y: midY },
+                { x: centerX, y: midY },
+                { x: rightX, y: midY },
+                { x: rightX, y: midY - sideOffset },
+                { x: rightX, y: midY + sideOffset }
+            ];
+
+            ctx.save();
+            // Subtle, faint chalk salida line
+            ctx.strokeStyle = 'rgba(255, 250, 230, 0.055)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(rightX, playY + 6);
+            ctx.lineTo(rightX, playY + playH - 6);
+            ctx.stroke();
+
+            for (const s of spots) {
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, 3.2, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(248, 244, 226, 0.72)';
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        if (typeof Ball !== 'undefined' && Ball.prototype && typeof Ball.prototype.draw === 'function' && !Ball.prototype._spotsWrapped) {
+            const origBallDraw = Ball.prototype.draw;
+            Ball.prototype.draw = function (ctxArg) {
+                if (Array.isArray(STATE.balls) && this === STATE.balls[0]) {
+                    const c = ctxArg || canvas.getContext('2d');
+                    if (c) drawCarambolaSpots(c);
+                }
+                return origBallDraw.apply(this, arguments);
+            };
+            Ball.prototype._spotsWrapped = true;
+        }
+
+        // 8. UNIFORM DEEP-GREEN FELT (flattens any radial, linear, or cached felt gradient)
+        function isGreenFeltColor(str) {
+            if (typeof str !== 'string') return false;
+            const s = str.trim().toLowerCase();
+            const hex = s.match(/^#([0-9a-f]{6})$/);
+            if (hex) {
+                const r = parseInt(hex[1].slice(0, 2), 16);
+                const g = parseInt(hex[1].slice(2, 4), 16);
+                const b = parseInt(hex[1].slice(4, 6), 16);
+                return g > r + 15 && g > b + 5;
+            }
+            const rgb = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+            if (rgb) {
+                const r = +rgb[1], g = +rgb[2], b = +rgb[3];
+                return g > r + 15 && g > b + 5;
+            }
+            return false;
+        }
+
+        const ctx = canvas.getContext('2d');
+        if (ctx && !ctx._flatFeltWrapped) {
+            const origFillRect = ctx.fillRect.bind(ctx);
+            ctx.fillRect = function (x, y, w, h) {
+                const playX = TABLE.OFFSET_X + TABLE.RAIL;
+                const playY = TABLE.OFFSET_Y + TABLE.RAIL;
+                const playW = TABLE.WIDTH - TABLE.RAIL * 2;
+                const playH = TABLE.HEIGHT - TABLE.RAIL * 2;
+
+                if (
+                    Math.abs(x - playX) < 15 &&
+                    Math.abs(y - playY) < 15 &&
+                    Math.abs(w - playW) < 30 &&
+                    Math.abs(h - playH) < 30
+                ) {
+                    const prevStyle = ctx.fillStyle;
+                    ctx.fillStyle = '#114f31';
+                    origFillRect(x, y, w, h);
+                    ctx.fillStyle = prevStyle;
+                    return;
+                }
+                return origFillRect(x, y, w, h);
+            };
+
+            const origCreateRadial = ctx.createRadialGradient.bind(ctx);
+            ctx.createRadialGradient = function (x0, y0, r0, x1, y1, r1) {
+                const grad = origCreateRadial(x0, y0, r0, x1, y1, r1);
+                if (r1 > 120) {
+                    const origAddStop = grad.addColorStop.bind(grad);
+                    grad.addColorStop = function (offset, color) {
+                        return origAddStop(offset, isGreenFeltColor(color) ? '#114f31' : color);
+                    };
+                }
+                return grad;
+            };
+
+            ctx._flatFeltWrapped = true;
+        }
     }
 
     if (document.readyState === 'loading') {
