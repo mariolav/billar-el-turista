@@ -330,8 +330,8 @@
                     if (handled) return;
                     handled = true;
                     activeAudioEl = null;
-                    if (fallbackText) speakPhrase(fallbackText, onDone);
-                    else if (onDone) onDone();
+                    // Never fall back to jarring browser TTS when Mateo MP3 clips are used
+                    if (onDone) onDone();
                 };
                 audio.onended = finishOne;
                 audio.onerror = failFallback;
@@ -938,9 +938,7 @@
                     if (pBall && pBall.x <= leftRail + 10) arrimeTouchedLeft.player = true;
                     if (aBall && aBall.x <= leftRail + 10) arrimeTouchedLeft.ai = true;
                 }
-                const hideAICueNow =
-                    matchWinnerShown ||
-                    (voiceAnnouncementBusy && STATE.currentTurn === 'ai' && !STATE.trickDemoRunning && !STATE.isInstantReplay);
+                const hideAICueNow = matchWinnerShown;
                 if (hideAICueNow && STATE.aiCueVisible) {
                     STATE.aiCueVisible = false;
                     origDraw.apply(this, arguments);
@@ -990,7 +988,8 @@
                     if (voiceAnnouncementBusy) {
                         const shotForce = args[0] || 10;
                         const shotAngle = args[1];
-                        STATE.aiCueVisible = false;
+                        if (typeof shotAngle === 'number') STATE.aimAngle = shotAngle;
+                        STATE.aiCueVisible = true;
                         STATE.aiCuePullBack = 0;
 
                         pendingAIShot = () => {
@@ -1039,7 +1038,22 @@
             setStatus('🎱 Tacos sobre la mesa — elegí Carambola, Casín, Clases o Trucos arriba para empezar.');
         }
 
+        let htmlAudioWarmed = false;
+        function warmHtmlAudio() {
+            if (htmlAudioWarmed) return;
+            htmlAudioWarmed = true;
+            try {
+                const a = new Audio('./audio/tu_turno.mp3');
+                a.volume = 0;
+                const p = a.play();
+                if (p && typeof p.then === 'function') {
+                    p.then(() => { a.pause(); a.currentTime = 0; }).catch(() => {});
+                }
+            } catch (e) {}
+        }
+
         window.addEventListener('pointerdown', () => {
+            warmHtmlAudio();
             if (!audioUnlocked) {
                 audioUnlocked = true;
                 if (!STATE.waitingModeSelect && STATE.currentTurn && lastAnnouncedTurn === null) {
@@ -1920,6 +1934,7 @@
             function finishGate() {
                 if (finishing) return;
                 finishing = true;
+                warmHtmlAudio();
                 const nameInput = document.getElementById('bt-first-name');
                 if (nameInput) {
                     const typed = nameInput.value.trim();
