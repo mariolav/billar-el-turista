@@ -741,7 +741,7 @@
         totoStyle.textContent = `
             #bt-juegue-suave-sign {
                 position: fixed;
-                top: 62px;
+                top: 96px;
                 left: 50%;
                 transform: translateX(-50%);
                 z-index: 955;
@@ -848,6 +848,17 @@
             <div class="bt-toto-sub" id="bt-toto-sub">😤 ¡Toto echa humo! ¡Cuidado el paño!</div>
         `;
         document.body.appendChild(juegueSign);
+        function positionJuegueSign() {
+            const header = document.querySelector('header');
+            if (header) {
+                const bottom = Math.ceil(header.getBoundingClientRect().bottom);
+                juegueSign.style.top = Math.max(76, bottom + 6) + 'px';
+            }
+        }
+        positionJuegueSign();
+        setTimeout(positionJuegueSign, 250);
+        window.addEventListener('resize', positionJuegueSign);
+        document.addEventListener('fullscreenchange', () => setTimeout(positionJuegueSign, 120));
         const totoSubEl = document.getElementById('bt-toto-sub');
         let totoHoldTimer = null;
 
