@@ -656,6 +656,185 @@
             window.finishTurn._voiceWrapped = true;
         }
 
+
+        function drawArrimeVisualGuide() {
+            const c = canvas.getContext('2d');
+            if (!c) return;
+            const now = performance.now() * 0.004;
+            const pulse = 0.55 + 0.45 * Math.sin(now);
+            const playX = TABLE.OFFSET_X + TABLE.RAIL;
+            const playY = TABLE.OFFSET_Y + TABLE.RAIL;
+            const playW = TABLE.PLAY_W;
+            const playH = TABLE.PLAY_H;
+            const midY = playY + playH / 2;
+
+            c.save();
+
+            // 1. Pulsing highlight on LEFT rail (bounce target)
+            const leftGrad = c.createLinearGradient(playX, 0, playX + 26, 0);
+            leftGrad.addColorStop(0, `rgba(0, 220, 255, ${0.42 * pulse})`);
+            leftGrad.addColorStop(1, 'rgba(0, 220, 255, 0)');
+            c.fillStyle = leftGrad;
+            c.fillRect(playX, playY, 26, playH);
+
+            c.strokeStyle = `rgba(0, 230, 255, ${0.55 + 0.4 * pulse})`;
+            c.lineWidth = 3;
+            c.beginPath();
+            c.moveTo(playX + 1.5, playY + 4);
+            c.lineTo(playX + 1.5, playY + playH - 4);
+            c.stroke();
+
+            // 2. Pulsing highlight on RIGHT rail (finish target)
+            const rightX = playX + playW;
+            const rightGrad = c.createLinearGradient(rightX, 0, rightX - 34, 0);
+            rightGrad.addColorStop(0, `rgba(125, 255, 155, ${0.42 * pulse})`);
+            rightGrad.addColorStop(1, 'rgba(125, 255, 155, 0)');
+            c.fillStyle = rightGrad;
+            c.fillRect(rightX - 34, playY, 34, playH);
+
+            c.strokeStyle = `rgba(125, 255, 155, ${0.55 + 0.4 * pulse})`;
+            c.lineWidth = 3;
+            c.beginPath();
+            c.moveTo(rightX - 1.5, playY + 4);
+            c.lineTo(rightX - 1.5, playY + playH - 4);
+            c.stroke();
+
+            // Vertical rail labels
+            c.font = 'bold 11px Inter, system-ui, sans-serif';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+
+            c.save();
+            c.translate(playX + 15, midY);
+            c.rotate(-Math.PI / 2);
+            c.fillStyle = 'rgba(0, 235, 255, 0.92)';
+            c.fillText('① REBOTÁ ACÁ', 0, 0);
+            c.restore();
+
+            c.save();
+            c.translate(rightX - 15, midY);
+            c.rotate(Math.PI / 2);
+            c.fillStyle = 'rgba(140, 255, 165, 0.92)';
+            c.fillText('② VOLVÉ LO MÁS CERCA', 0, 0);
+            c.restore();
+
+            // 2.5 Show both player & opponent name labels next to their balls during Arrime
+            const { pBall, aBall } = getPlayerAndAIBalls();
+            const pLabel = getActiveSpeakerName('player');
+            const aLabel = getActiveSpeakerName('ai');
+            c.font = 'bold 11px Inter, system-ui, sans-serif';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            if (pBall) {
+                c.fillStyle = 'rgba(18, 9, 4, 0.78)';
+                c.fillRect(pBall.x - 36, pBall.y - pBall.r - 21, 72, 16);
+                c.fillStyle = '#f5d27a';
+                c.fillText(pLabel, pBall.x, pBall.y - pBall.r - 13);
+            }
+            if (aBall) {
+                c.fillStyle = 'rgba(18, 9, 4, 0.78)';
+                c.fillRect(aBall.x - 36, aBall.y + pBall.r + 5, 72, 16);
+                c.fillStyle = '#ff9e9e';
+                c.fillText(aLabel, aBall.x, aBall.y + aBall.r + 13);
+            }
+
+            // 3. Before the shot: opponent's cue lined up + animated flow arrows + explanation banner
+            if (!STATE.shotInProgress) {
+                // Draw opponent's cue stick lined up behind aBall (pulls back as player charges)
+                if (aBall) {
+                    const aiPull = 24 + (STATE.isCharging ? Math.min(34, STATE.power * 1.15) : (2 + Math.sin(now * 1.4) * 2));
+                    const cueLen = 240;
+                    const sx = aBall.x + aiPull;
+                    const sy = aBall.y;
+                    const ex = sx + cueLen;
+                    const ey = sy;
+
+                    c.save();
+                    c.lineCap = 'round';
+                    c.lineWidth = 5.5; c.strokeStyle = 'rgba(0,0,0,0.3)';
+                    c.beginPath(); c.moveTo(sx + 8, sy + 4); c.lineTo(ex + 4, ey + 4); c.stroke();
+
+                    c.lineWidth = 5.5; c.strokeStyle = '#4a1212';
+                    c.beginPath(); c.moveTo(sx + 90, sy); c.lineTo(ex, ey); c.stroke();
+
+                    c.lineWidth = 3.8; c.strokeStyle = '#e3c69c';
+                    c.beginPath(); c.moveTo(sx + 8, sy); c.lineTo(sx + 140, sy); c.stroke();
+
+                    c.lineWidth = 3.0; c.strokeStyle = '#ffffff';
+                    c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + 7, sy); c.stroke();
+
+                    c.lineWidth = 3.0; c.strokeStyle = '#0066cc';
+                    c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + 2, sy); c.stroke();
+                    c.restore();
+                }
+                if (pBall) {
+                    const y1 = pBall.y;
+                    const y2 = pBall.y + 18;
+                    const dashOff = (performance.now() * 0.04) % 18;
+
+                    // Outbound arrow (to left rail)
+                    c.setLineDash([8, 6]);
+                    c.lineDashOffset = dashOff;
+                    c.strokeStyle = 'rgba(0, 230, 255, 0.72)';
+                    c.lineWidth = 2;
+                    c.beginPath();
+                    c.moveTo(pBall.x - pBall.r - 6, y1);
+                    c.lineTo(playX + 14, y1);
+                    c.stroke();
+
+                    // Return arrow (back toward right rail)
+                    c.lineDashOffset = -dashOff;
+                    c.strokeStyle = 'rgba(125, 255, 155, 0.72)';
+                    c.beginPath();
+                    c.moveTo(playX + 14, y2);
+                    c.lineTo(rightX - 24, y2);
+                    c.stroke();
+                    c.setLineDash([]);
+
+                    // Arrowheads
+                    c.fillStyle = 'rgba(0, 230, 255, 0.85)';
+                    c.beginPath();
+                    c.moveTo(playX + 8, y1);
+                    c.lineTo(playX + 18, y1 - 5);
+                    c.lineTo(playX + 18, y1 + 5);
+                    c.closePath();
+                    c.fill();
+
+                    c.fillStyle = 'rgba(125, 255, 155, 0.85)';
+                    c.beginPath();
+                    c.moveTo(rightX - 18, y2);
+                    c.lineTo(rightX - 28, y2 - 5);
+                    c.lineTo(rightX - 28, y2 + 5);
+                    c.closePath();
+                    c.fill();
+                }
+
+                // Clear top-of-felt banner explaining Arrime for newcomers
+                const bannerW = Math.min(playW - 40, 560);
+                const bannerH = 40;
+                const bx = playX + (playW - bannerW) / 2;
+                const by = playY + 10;
+
+                c.fillStyle = 'rgba(18, 9, 4, 0.84)';
+                c.strokeStyle = 'rgba(212, 175, 55, 0.85)';
+                c.lineWidth = 1.5;
+                c.beginPath();
+                c.roundRect ? c.roundRect(bx, by, bannerW, bannerH, 8) : c.rect(bx, by, bannerW, bannerH);
+                c.fill();
+                c.stroke();
+
+                c.fillStyle = '#f5d27a';
+                c.font = 'bold 12px Inter, system-ui, sans-serif';
+                c.textAlign = 'center';
+                c.fillText('🎯 ARRIME (Sorteo de Salida) — Taco fijo: solo regulá la fuerza', playX + playW / 2, by + 14);
+                c.fillStyle = '#e6d3ad';
+                c.font = '11px Inter, system-ui, sans-serif';
+                c.fillText('① Rebotá en la banda izquierda   →   ② Quien vuelva más cerca de la derecha elige quién empieza', playX + playW / 2, by + 30);
+            }
+
+            c.restore();
+        }
+
         // Hide AI cue during draw() while voice announcement is still speaking + track Arrime left-rail bounce
         if (typeof window.draw === 'function' && !window.draw._voiceCueWrapped) {
             const origDraw = window.draw;
@@ -673,9 +852,12 @@
                     STATE.aiCueVisible = false;
                     origDraw.apply(this, arguments);
                     STATE.aiCueVisible = true;
+                    if (typeof arrimeActive !== 'undefined' && arrimeActive) drawArrimeVisualGuide();
                     return;
                 }
-                return origDraw.apply(this, arguments);
+                const out = origDraw.apply(this, arguments);
+                if (typeof arrimeActive !== 'undefined' && arrimeActive) drawArrimeVisualGuide();
+                return out;
             };
             window.draw._voiceCueWrapped = true;
         }
@@ -1029,6 +1211,7 @@
             setVoiceBusy(false);
             matchWinnerShown = false;
             arrimeActive = false;
+            STATE.arrimeActive = false;
             winnerOverlay.style.display = 'none';
             if (typeof arrimeOverlay !== 'undefined') arrimeOverlay.style.display = 'none';
             STATE.isPaused = false;
@@ -1057,6 +1240,7 @@
             if (txt.includes('trucos')) {
                 STATE.waitingModeSelect = false;
                 arrimeActive = false;
+                STATE.arrimeActive = false;
                 if (typeof arrimeOverlay !== 'undefined') arrimeOverlay.style.display = 'none';
             } else if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt === 'clases') {
                 STATE.waitingModeSelect = false;
@@ -1655,6 +1839,7 @@
         // 9. ARRIME (FROM 3-DOT SIDE) + START MODE SETTING + SCORE LOG
         // =========================================================
         let arrimeActive = false;
+        STATE.arrimeActive = false;
         let arrimeTouchedLeft = { player: false, ai: false };
         let startMode = localStorage.getItem('bt_start_mode') || 'arrime'; // 'arrime' | 'random'
         const LOG_KEY = 'bt_score_log';
@@ -1729,6 +1914,7 @@
             if (typeof resetTable === 'function') resetTable();
             STATE.waitingModeSelect = false;
             arrimeActive = true;
+            STATE.arrimeActive = true;
             arrimeTouchedLeft = { player: false, ai: false };
 
             // Keep only Player & AI balls (hide red ball & pins for the lag)
@@ -1779,6 +1965,7 @@
 
         function finishArrimeAndStartMatch(starterTurn) {
             arrimeActive = false;
+            STATE.arrimeActive = false;
             arrimeOverlay.style.display = 'none';
             if (typeof resetTable === 'function') resetTable();
             STATE.currentTurn = starterTurn;
