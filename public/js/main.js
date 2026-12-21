@@ -989,6 +989,29 @@ window.addEventListener('keydown', (e) => {
         return;
     }
 
+    // R key = quick Reiniciar / Repetir without moving the mouse to the top menu (ignores Ctrl+R browser refresh)
+    if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.altKey && !e.metaKey &&
+        e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+        e.preventDefault();
+        if (STATE.isCharging) cancelChargingShot();
+        STATE.isPaused = false;
+        if (STATE.gameMode === 'trucos') {
+            tryTrickAgain();
+        } else if (STATE.gameMode === 'clases') {
+            resetTable();
+            lastMouseX = null;
+            lastMouseY = null;
+            setStatus('🔄 Clase reiniciada (tecla R).');
+        } else {
+            const resetBtn = Array.from(document.querySelectorAll('button')).find(
+                b => (b.textContent || '').trim().toLowerCase().includes('reiniciar')
+            );
+            if (resetBtn) resetBtn.click();
+            else resetTable();
+        }
+        return;
+    }
+
     if (STATE.isPaused || STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress) return;
     if (STATE.arrimeActive) { STATE.aimAngle = Math.PI; return; }
     const step = e.shiftKey ? 0.0015 : 0.005;
