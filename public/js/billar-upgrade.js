@@ -233,17 +233,41 @@
             }
         }
 
-        function pickMaleSpanishVoice() {
-            if (!('speechSynthesis' in window)) return null;
+        const VOICE_KEY = 'bt_voice_name';
+
+        function getSpanishVoicesSorted() {
+            if (!('speechSynthesis' in window)) return [];
             const voices = window.speechSynthesis.getVoices() || [];
             const esVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('es'));
-            if (!esVoices.length) return null;
+            const maleHints = ['mateo', 'tomas', 'tomás', 'diego', 'jorge', 'carlos', 'raul', 'raúl', 'pablo', 'miguel', 'enrique', 'alonso', 'male', 'hombre'];
 
-            const maleHints = ['pablo', 'raul', 'raúl', 'tomas', 'tomás', 'jorge', 'diego', 'carlos', 'alvaro', 'álvaro', 'miguel', 'enrique', 'alonso', 'male', 'hombre', 'google español'];
-            const rioplatense = esVoices.filter(v => /es-(uy|ar|419|mx|es)/i.test(v.lang));
-            const pool = rioplatense.length ? rioplatense : esVoices;
+            function scoreVoice(v) {
+                const lang = (v.lang || '').toLowerCase();
+                const name = (v.name || '').toLowerCase();
+                let s = 0;
+                // Strict regional priority: Uruguay -> Argentina -> LatAm -> Spain last
+                if (lang.includes('es-uy') || name.includes('uruguay') || name.includes('mateo')) s += 100;
+                else if (lang.includes('es-ar') || name.includes('argentin') || name.includes('tomas') || name.includes('tomás')) s += 90;
+                else if (lang.includes('es-419') || lang.includes('es-us') || lang.includes('es-mx') || lang.includes('es-cl') || lang.includes('es-uy') || name.includes('latino') || name.includes('estados unidos')) s += 60;
+                else if (lang.includes('es-es') || name.includes('spain') || name.includes('españa')) s += 10;
+                else s += 40;
 
-            return pool.find(v => maleHints.some(h => v.name.toLowerCase().includes(h))) || pool[0];
+                if (maleHints.some(h => name.includes(h))) s += 20;
+                if (name.includes('natural') || name.includes('online')) s += 15;
+                return s;
+            }
+            return esVoices.slice().sort((a, b) => scoreVoice(b) - scoreVoice(a));
+        }
+
+        function pickMaleSpanishVoice() {
+            const sorted = getSpanishVoicesSorted();
+            if (!sorted.length) return null;
+            const savedName = localStorage.getItem(VOICE_KEY);
+            if (savedName) {
+                const match = sorted.find(v => v.name === savedName);
+                if (match) return match;
+            }
+            return sorted[0];
         }
 
         if ('speechSynthesis' in window) {
@@ -1180,8 +1204,84 @@
             }
         });
 
+        // Voice Picker Modal (choose & test Rioplatense / Spanish voices)
+        const voicePickerOverlay = document.createElement('div');
+        voicePickerOverlay.id = 'bt-voice-overlay';
+        voicePickerOverlay.style.cssText = 'position:fixed;inset:0;z-index:2550;background:rgba(10,5,2,0.82);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;';
+        voicePickerOverlay.innerHTML = `
+            <div id="bt-rules-modal" style="width:min(520px,95vw);max-height:82vh;">
+                <div class="bt-rules-head">
+                    <span class="bt-rules-title">🗣️ ELEGIR VOZ (Río de la Plata / Español)</span>
+                    <button type="button" class="bt-close-btn" id="bt-voice-close">✕</button>
+                </div>
+                <div class="bt-rules-body" style="padding:14px 16px;">
+                    <div style="font-size:12px;color:#d7c099;margin-bottom:10px;">
+                        Tip: En <strong>Microsoft Edge</strong> tenés voces naturales gratis de <strong>Uruguay (Mateo)</strong> y <strong>Argentina (Tomás)</strong>.
+                    </div>
+                    <div id="bt-voice-list" style="display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto;"></div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(voicePickerOverlay);
+
+        function renderVoiceList() {
+            const listEl = document.getElementById('bt-voice-list');
+            const voices = getSpanishVoicesSorted();
+            if (!voices.length) {
+                listEl.innerHTML = '<div style="color:#c8b596;padding:12px;text-align:center;">No se encontraron voces en español en este navegador.</div>';
+                return;
+            }
+            const currentName = selectedVoice ? selectedVoice.name : '';
+            listEl.innerHTML = voices.map((v, idx) => {
+                const isSel = v.name === currentName;
+                const badge = /es-uy/i.test(v.lang) ? '🇺🇾' : (/es-ar/i.test(v.lang) ? '🇦🇷' : (/es-es/i.test(v.lang) ? '🇪🇸' : '🌎'));
+                return `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:6px;background:${isSel ? 'rgba(201,161,74,0.22)' : 'rgba(255,255,255,0.04)'};border:1px solid ${isSel ? '#f5d27a' : 'rgba(201,161,74,0.25)'};">
+                        <div style="font-size:12px;color:#f5e8ce;">
+                            <strong>${badge} ${v.name}</strong>
+                            <div style="font-size:10.5px;color:#b8a386;">${v.lang}</div>
+                        </div>
+                        <button type="button" class="bt-pill ${isSel ? 'active' : ''}" data-voice-idx="${idx}">${isSel ? '✓ Activa' : 'Probar y Usar'}</button>
+                    </div>
+                `;
+            }).join('');
+
+            listEl.querySelectorAll('[data-voice-idx]').forEach(btnEl => {
+                btnEl.addEventListener('click', () => {
+                    const v = voices[parseInt(btnEl.dataset.voiceIdx, 10)];
+                    if (!v) return;
+                    selectedVoice = v;
+                    localStorage.setItem(VOICE_KEY, v.name);
+                    audioUnlocked = true;
+                    voiceEnabled = true;
+                    voiceBtn.textContent = '🎙️';
+                    voiceBtn.style.opacity = '1';
+                    renderVoiceList();
+                    speakPhrase(`Tira ${STATE.playerName || 'Mario'}. Tres puntos para Daniel.`);
+                });
+            });
+        }
+
+        voicePickerOverlay.addEventListener('click', (e) => {
+            if (e.target === voicePickerOverlay || e.target.id === 'bt-voice-close') {
+                voicePickerOverlay.style.display = 'none';
+            }
+        });
+
+        const voicePickBtn = document.createElement('button');
+        voicePickBtn.id = 'btn-voice-picker';
+        voicePickBtn.type = 'button';
+        voicePickBtn.className = 'btn-mode';
+        voicePickBtn.textContent = '🗣️ Voz';
+        voicePickBtn.title = 'Elegir acento / voz (Uruguay, Argentina, etc.)';
+        voicePickBtn.addEventListener('click', () => {
+            renderVoiceList();
+            voicePickerOverlay.style.display = 'flex';
+        });
+
         if (vcrGroup) {
             vcrGroup.appendChild(voiceBtn);
+            vcrGroup.appendChild(voicePickBtn);
         } else {
             voiceBtn.style.cssText = 'position:fixed;bottom:58px;right:14px;z-index:950;';
             document.body.appendChild(voiceBtn);
