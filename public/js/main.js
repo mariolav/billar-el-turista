@@ -656,19 +656,66 @@ canvas.addEventListener('wheel', (e) => {
 
 let lastMouseX = null;
 let lastMouseY = null;
+STATE.draggingBall = null;
+
+function clampBallToFelt(ball, x, y) {
+    const left = TABLE.OFFSET_X + TABLE.RAIL + ball.r;
+    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - ball.r;
+    const top = TABLE.OFFSET_Y + TABLE.RAIL + ball.r;
+    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - ball.r;
+    let nx = Math.max(left, Math.min(right, x));
+    let ny = Math.max(top, Math.min(bottom, y));
+    // Prevent overlapping other balls
+    for (const other of STATE.balls) {
+        if (other === ball) continue;
+        const dx = nx - other.x;
+        const dy = ny - other.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = ball.r + other.r + 2;
+        if (dist < minDist && dist > 0.001) {
+            nx = other.x + (dx / dist) * minDist;
+            ny = other.y + (dy / dist) * minDist;
+        }
+    }
+    ball.x = Math.max(left, Math.min(right, nx));
+    ball.y = Math.max(top, Math.min(bottom, ny));
+    ball.vx = 0;
+    ball.vy = 0;
+}
+
+function findBallAtPoint(mx, my) {
+    if (!Array.isArray(STATE.balls)) return null;
+    for (const b of STATE.balls) {
+        if (Math.hypot(b.x - mx, b.y - my) <= b.r + 6) return b;
+    }
+    return null;
+}
 
 canvas.addEventListener('mousemove', (e) => {
-    if (STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress || STATE.isCharging || STATE.aimLocked) {
-        lastMouseX = null;
-        lastMouseY = null;
-        return;
-    }
-
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
     const mx = (e.clientX - rect.left) * scaleX;
     const my = (e.clientY - rect.top) * scaleY;
+
+    // Dragging a ball in Clases mode
+    if (STATE.draggingBall) {
+        clampBallToFelt(STATE.draggingBall, mx, my);
+        canvas.style.cursor = 'grabbing';
+        return;
+    }
+
+    if (STATE.gameMode === 'clases' && !isMoving() && !STATE.shotInProgress && !STATE.isCharging) {
+        canvas.style.cursor = findBallAtPoint(mx, my) ? 'grab' : 'crosshair';
+    } else {
+        canvas.style.cursor = '';
+    }
+
+    if (STATE.waitingModeSelect || STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress || STATE.isCharging || STATE.aimLocked) {
+        lastMouseX = null;
+        lastMouseY = null;
+        return;
+    }
 
     // After clicking "Intentarlo" in the top bar, keep the trick's aim steady until the cursor enters the green felt
     if (STATE.waitFeltAfterTrick) {
@@ -752,6 +799,22 @@ canvas.addEventListener('mousedown', (e) => {
         return;
     }
     if (e.button !== 0) return;
+    if (STATE.waitingModeSelect) return;
+
+    // In Clases mode, clicking directly on any ball lets you drag & reposition it
+    if (STATE.gameMode === 'clases' && !isMoving() && !STATE.shotInProgress) {
+        const rect = canvas.getBoundingClientRect();
+        const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+        const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+        const hitBall = findBallAtPoint(mx, my);
+        if (hitBall) {
+            STATE.draggingBall = hitBall;
+            canvas.style.cursor = 'grabbing';
+            setStatus('✋ Moviendo bola — soltá donde quieras practicar.');
+            return;
+        }
+    }
+
     if (STATE.gameMode === 'trucos' && !STATE.trickTryMode) return;
     if (STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress || STATE.trickDemoRunning) return;
     STATE.aimLocked = true;
@@ -761,6 +824,12 @@ canvas.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
+    if (STATE.draggingBall) {
+        STATE.draggingBall = null;
+        canvas.style.cursor = '';
+        setStatus('🎯 Bola acomodada. Apuntá y tirá cuando quieras.');
+        return;
+    }
     if (STATE.isCharging) {
         // Releasing while holding Ctrl OR outside the table/canvas cancels the shot
         if (e.ctrlKey || isPointOutsideCanvas(e.clientX, e.clientY)) {
@@ -778,19 +847,31 @@ window.addEventListener('mouseup', (e) => {
 // - 1 finger: hold to charge, release on table to shoot
 // - Cancel on phone/tablet: tap a 2nd finger anywhere OR slide finger off the table before lifting
 canvas.addEventListener('touchstart', (e) => {
+    if (STATE.waitingModeSelect) return;
     if (e.touches.length >= 2 && STATE.isCharging) {
         e.preventDefault();
         cancelChargingShot();
         return;
     }
     if (e.touches.length !== 1) return;
-    if (STATE.gameMode === 'trucos' && !STATE.trickTryMode) return;
-    if (STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress || STATE.trickDemoRunning) return;
 
     const touch = e.touches[0];
     const rect = canvas.getBoundingClientRect();
     const mx = (touch.clientX - rect.left) * (canvas.width / rect.width);
     const my = (touch.clientY - rect.top) * (canvas.height / rect.height);
+
+    if (STATE.gameMode === 'clases' && !isMoving() && !STATE.shotInProgress) {
+        const hitBall = findBallAtPoint(mx, my);
+        if (hitBall) {
+            e.preventDefault();
+            STATE.draggingBall = hitBall;
+            return;
+        }
+    }
+
+    if (STATE.gameMode === 'trucos' && !STATE.trickTryMode) return;
+    if (STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress || STATE.trickDemoRunning) return;
+
     const cue = getActiveCueBall();
     if (cue && Math.hypot(cue.x - mx, cue.y - my) > cue.r + 12) {
         STATE.aimAngle = Math.atan2(cue.y - my, cue.x - mx);
@@ -804,6 +885,15 @@ canvas.addEventListener('touchstart', (e) => {
 }, { passive: false });
 
 canvas.addEventListener('touchmove', (e) => {
+    if (STATE.draggingBall && e.touches.length === 1) {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const rect = canvas.getBoundingClientRect();
+        const mx = (touch.clientX - rect.left) * (canvas.width / rect.width);
+        const my = (touch.clientY - rect.top) * (canvas.height / rect.height);
+        clampBallToFelt(STATE.draggingBall, mx, my);
+        return;
+    }
     if (!STATE.isCharging) return;
     e.preventDefault();
     if (e.touches.length >= 2) {
@@ -812,6 +902,10 @@ canvas.addEventListener('touchmove', (e) => {
 }, { passive: false });
 
 window.addEventListener('touchend', (e) => {
+    if (STATE.draggingBall) {
+        STATE.draggingBall = null;
+        return;
+    }
     if (!STATE.isCharging) return;
     const touch = e.changedTouches && e.changedTouches[0];
     if (touch && isPointOutsideCanvas(touch.clientX, touch.clientY)) {
@@ -1389,7 +1483,36 @@ function draw() {
         STATE.gameMode === 'casin' ||
         STATE.gameMode === 'clases' ||
         (STATE.gameMode === 'trucos' && STATE.trickTryMode);
-    const showPlayerCue = canShowPlayerCueMode && cue && !isMoving() && !STATE.shotInProgress && STATE.currentTurn === 'player' && !STATE.trickDemoRunning;
+    if (STATE.waitingModeSelect) {
+        // Draw two resting cue sticks ("tacos") on the table waiting for mode selection
+        const drawRestingCue = (x1, y1, x2, y2, buttColor) => {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.hypot(dx, dy) || 1;
+            const ux = dx / len;
+            const uy = dy / len;
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+            ctx.beginPath(); ctx.moveTo(x1 + 5, y1 + 6); ctx.lineTo(x2 + 5, y2 + 6); ctx.stroke();
+            ctx.lineWidth = 6; ctx.strokeStyle = buttColor;
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 + ux * (len * 0.48), y1 + uy * (len * 0.48)); ctx.stroke();
+            ctx.lineWidth = 4; ctx.strokeStyle = '#e3c69c';
+            ctx.beginPath(); ctx.moveTo(x1 + ux * (len * 0.48), y1 + uy * (len * 0.48)); ctx.lineTo(x2 - ux * 8, y2 - uy * 8); ctx.stroke();
+            ctx.lineWidth = 3.2; ctx.strokeStyle = '#ffffff';
+            ctx.beginPath(); ctx.moveTo(x2 - ux * 8, y2 - uy * 8); ctx.lineTo(x2 - ux * 2, y2 - uy * 2); ctx.stroke();
+            ctx.lineWidth = 3.2; ctx.strokeStyle = '#0066cc';
+            ctx.beginPath(); ctx.moveTo(x2 - ux * 2, y2 - uy * 2); ctx.lineTo(x2, y2); ctx.stroke();
+            ctx.restore();
+        };
+        const cx = TABLE.OFFSET_X + TABLE.WIDTH / 2;
+        const cy = TABLE.OFFSET_Y + TABLE.HEIGHT / 2;
+        drawRestingCue(cx - 190, cy - 58, cx + 150, cy - 42, '#231107');
+        drawRestingCue(cx + 190, cy + 58, cx - 150, cy + 42, '#4a1212');
+        return;
+    }
+
+    const showPlayerCue = canShowPlayerCueMode && cue && !isMoving() && !STATE.shotInProgress && STATE.currentTurn === 'player' && !STATE.trickDemoRunning && !STATE.draggingBall;
     const showAICue = cue && !isMoving() && !STATE.shotInProgress && (STATE.currentTurn === 'ai' || STATE.trickDemoRunning) && STATE.aiCueVisible;
 
     if (showPlayerCue || showAICue) {

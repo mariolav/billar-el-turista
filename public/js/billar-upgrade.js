@@ -284,7 +284,7 @@
         }
 
         function checkAndAnnounceTurnChange() {
-            if (matchWinnerShown || STATE.isInstantReplay || STATE.trickDemoRunning) return;
+            if (STATE.waitingModeSelect || matchWinnerShown || STATE.isInstantReplay || STATE.trickDemoRunning) return;
             if (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin') {
                 const pScore = (STATE.scores && STATE.scores.player) || 0;
                 const aScore = (STATE.scores && STATE.scores.ai) || 0;
@@ -606,6 +606,11 @@
                 if (matchWinnerShown) return;
 
                 const args = arguments;
+                if (STATE.currentTurn === 'player' && !STATE.trickDemoRunning && (STATE.cueElevation || 0) > 4) {
+                    if (typeof updateJuegueSuaveLight === 'function') {
+                        updateJuegueSuaveLight(STATE.cueElevation, true);
+                    }
+                }
 
                 // If in Arrime (lag) mode, player shoots and AI simultaneously shoots its lag shot
                 if (arrimeActive && STATE.currentTurn === 'player' && !STATE.trickDemoRunning &&
@@ -670,12 +675,15 @@
             window.executeShotForce._voiceWrapped = true;
         }
 
+        STATE.waitingModeSelect = true;
+        if (typeof setStatus === 'function') {
+            setStatus('🎱 Tacos sobre la mesa — elegí Carambola, Casín, Clases o Trucos arriba para empezar.');
+        }
+
         window.addEventListener('pointerdown', () => {
             if (!audioUnlocked) {
                 audioUnlocked = true;
-                if (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin') {
-                    startNewMatchBySetting();
-                } else if (STATE.currentTurn && lastAnnouncedTurn === null) {
+                if (!STATE.waitingModeSelect && STATE.currentTurn && lastAnnouncedTurn === null) {
                     lastAnnouncedTurn = STATE.currentTurn;
                     announceTurn(STATE.currentTurn);
                 }
@@ -728,6 +736,142 @@
         const elevSlider = document.getElementById('bt-elev-slider');
         const elevVal = document.getElementById('bt-elev-val');
 
+        // Old-School Bar Plaque ("JUEGUE SUAVE") with Top Vintage Warning Light for Massé
+        const totoStyle = document.createElement('style');
+        totoStyle.textContent = `
+            #bt-juegue-suave-sign {
+                position: fixed;
+                top: 62px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 955;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                pointer-events: none;
+                font-family: Georgia, 'Times New Roman', serif;
+                user-select: none;
+            }
+            .bt-lamp-housing {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                margin-bottom: -3px;
+            }
+            .bt-lamp-dome {
+                width: 22px;
+                height: 15px;
+                border-radius: 12px 12px 2px 2px;
+                background: radial-gradient(circle at 38% 32%, #6e5242 0%, #3a2319 75%, #22120b 100%);
+                border: 1.5px solid #8a6a38;
+                box-shadow: inset 0 2px 3px rgba(255,255,255,0.2);
+                transition: background 0.15s ease, box-shadow 0.15s ease;
+            }
+            .bt-lamp-collar {
+                width: 28px;
+                height: 5px;
+                background: linear-gradient(90deg, #6e4f1d 0%, #e4c16a 50%, #6e4f1d 100%);
+                border-radius: 2px 2px 0 0;
+                border: 1px solid #3c260b;
+            }
+            .bt-plaque-plate {
+                background: linear-gradient(180deg, #321b0d 0%, #190c05 100%);
+                border: 1.5px solid #c9a14a;
+                border-radius: 6px;
+                padding: 3px 12px;
+                color: #edd7a6;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 1px;
+                text-transform: uppercase;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+                white-space: nowrap;
+            }
+            .bt-toto-sub {
+                display: none;
+                font-family: Inter, system-ui, sans-serif;
+                font-size: 10px;
+                font-weight: 800;
+                letter-spacing: 0.4px;
+                margin-top: 2px;
+                padding: 1px 7px;
+                border-radius: 4px;
+                background: rgba(25, 8, 4, 0.9);
+                border: 1px solid #ff6b6b;
+                color: #ffd57a;
+            }
+            @keyframes btLampBlinkAmber {
+                0%, 100% {
+                    background: radial-gradient(circle at 38% 30%, #fff4b8 0%, #f5a623 55%, #9e5608 100%);
+                    box-shadow: 0 0 12px 3px rgba(245, 166, 35, 0.85), 0 0 24px 6px rgba(245, 166, 35, 0.35);
+                }
+                50% {
+                    background: radial-gradient(circle at 38% 30%, #8c6326 0%, #4d2e0c 75%, #2b1706 100%);
+                    box-shadow: 0 0 2px 0 rgba(245, 166, 35, 0.2);
+                }
+            }
+            @keyframes btLampBlinkRed {
+                0%, 100% {
+                    background: radial-gradient(circle at 38% 30%, #ffd6d6 0%, #ff2e2e 55%, #8f0000 100%);
+                    box-shadow: 0 0 16px 5px rgba(255, 46, 46, 0.95), 0 0 32px 10px rgba(255, 46, 46, 0.45);
+                }
+                50% {
+                    background: radial-gradient(circle at 38% 30%, #7d2626 0%, #3d0909 75%, #220404 100%);
+                    box-shadow: 0 0 2px 0 rgba(255, 46, 46, 0.2);
+                }
+            }
+            #bt-juegue-suave-sign.masse-warn .bt-lamp-dome {
+                animation: btLampBlinkAmber 0.65s infinite;
+            }
+            #bt-juegue-suave-sign.masse-fuming .bt-lamp-dome {
+                animation: btLampBlinkRed 0.34s infinite;
+            }
+            #bt-juegue-suave-sign.masse-fuming .bt-plaque-plate {
+                border-color: #ff6b6b;
+                color: #ffe3a8;
+            }
+            #bt-juegue-suave-sign.masse-warn .bt-toto-sub,
+            #bt-juegue-suave-sign.masse-fuming .bt-toto-sub {
+                display: block;
+            }
+        `;
+        document.head.appendChild(totoStyle);
+
+        const juegueSign = document.createElement('div');
+        juegueSign.id = 'bt-juegue-suave-sign';
+        juegueSign.innerHTML = `
+            <div class="bt-lamp-housing">
+                <div class="bt-lamp-dome"></div>
+                <div class="bt-lamp-collar"></div>
+            </div>
+            <div class="bt-plaque-plate">✦ Juegue Suave ✦</div>
+            <div class="bt-toto-sub" id="bt-toto-sub">😤 ¡Toto echa humo! ¡Cuidado el paño!</div>
+        `;
+        document.body.appendChild(juegueSign);
+        const totoSubEl = document.getElementById('bt-toto-sub');
+        let totoHoldTimer = null;
+
+        function updateJuegueSuaveLight(elevDeg, holdAfterShot) {
+            if (holdAfterShot) {
+                if (totoHoldTimer) clearTimeout(totoHoldTimer);
+                totoHoldTimer = setTimeout(() => {
+                    totoHoldTimer = null;
+                    updateJuegueSuaveLight(STATE.cueElevation || 0, false);
+                }, 2400);
+            } else if (totoHoldTimer && elevDeg <= 4) {
+                return; // Keep blinking briefly right after a massé shot
+            }
+
+            juegueSign.classList.remove('masse-warn', 'masse-fuming');
+            if (elevDeg >= 55) {
+                juegueSign.classList.add('masse-fuming');
+                if (totoSubEl) totoSubEl.textContent = '😤 ¡Toto está echando humo! ¡El paño!';
+            } else if (elevDeg > 4) {
+                juegueSign.classList.add('masse-warn');
+                if (totoSubEl) totoSubEl.textContent = '⚠️ ¡Ojo el paño! Toto mirando...';
+            }
+        }
+
         function syncElevationUI() {
             const v = Math.max(0, Math.min(80, Math.round(STATE.cueElevation || 0)));
             STATE.cueElevation = v;
@@ -736,6 +880,7 @@
                 elevVal.textContent = v + '°';
                 elevVal.style.color = v >= 55 ? '#ff8585' : (v > 0 ? '#f5d27a' : '#7dff9b');
             }
+            updateJuegueSuaveLight(v, false);
         }
         window.syncElevationUI = syncElevationUI;
 
@@ -815,19 +960,69 @@
             if (!b) return;
             const txt = (b.textContent || '').trim().toLowerCase();
             if (txt.includes('trucos')) {
+                STATE.waitingModeSelect = false;
                 arrimeActive = false;
                 if (typeof arrimeOverlay !== 'undefined') arrimeOverlay.style.display = 'none';
             } else if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt === 'clases') {
+                STATE.waitingModeSelect = false;
                 forceUnlockCueState();
                 setTimeout(forceUnlockCueState, 80);
             }
         }, true);
+
+
+        // =========================================================
+        // 11. CLASES: TOGGLE PALITOS (5 QUILLAS) BUTTON
+        // =========================================================
+        const clasesPinsBtn = document.createElement('button');
+        clasesPinsBtn.id = 'btn-clases-palitos';
+        clasesPinsBtn.type = 'button';
+        clasesPinsBtn.className = 'btn-mode';
+        clasesPinsBtn.style.display = 'none';
+        clasesPinsBtn.title = 'Agregar o quitar los 5 palitos en modo Clases';
+
+        function refreshClasesPinsBtn() {
+            const isClases = STATE.gameMode === 'clases';
+            clasesPinsBtn.style.display = isClases ? 'inline-block' : 'none';
+            const hasPins = Array.isArray(STATE.pins) && STATE.pins.length > 0;
+            clasesPinsBtn.textContent = hasPins ? '🎳 Palitos: SÍ' : '🎳 Palitos: NO';
+            clasesPinsBtn.classList.toggle('active', hasPins);
+        }
+
+        clasesPinsBtn.addEventListener('click', () => {
+            if (STATE.gameMode !== 'clases') return;
+            if (Array.isArray(STATE.pins) && STATE.pins.length > 0) {
+                STATE.pins = [];
+                if (typeof setStatus === 'function') setStatus('🎳 Palitos quitados. Arrastrá cualquier bola para acomodarla.');
+            } else if (typeof Pin === 'function') {
+                const midX = TABLE.OFFSET_X + TABLE.WIDTH / 2;
+                const midY = TABLE.OFFSET_Y + TABLE.HEIGHT / 2;
+                const d = 24;
+                STATE.pins = [
+                    new Pin(midX, midY, true),
+                    new Pin(midX - d, midY, false),
+                    new Pin(midX + d, midY, false),
+                    new Pin(midX, midY - d, false),
+                    new Pin(midX, midY + d, false)
+                ];
+                if (typeof setStatus === 'function') setStatus('🎳 5 Palitos agregados a la clase. Arrastrá cualquier bola para practicar.');
+            }
+            refreshClasesPinsBtn();
+        });
+
+        const lessonSelEl = document.getElementById('lesson-select');
+        if (lessonSelEl && lessonSelEl.parentNode) {
+            lessonSelEl.parentNode.insertBefore(clasesPinsBtn, lessonSelEl.nextSibling);
+        } else if (vcrGroup) {
+            vcrGroup.appendChild(clasesPinsBtn);
+        }
 
         // SINGLE LIGHTWEIGHT 250ms TICKER (handles Rail Spacer, Voice Announcer, & Stuck-Cue Watchdog)
         let stillTicks = 0;
         setInterval(() => {
             // A) Voice points + spaced turn announcer (backup ticker)
             checkAndAnnounceTurnChange();
+            refreshClasesPinsBtn();
 
             // B) Rail spacer button visibility
             const canUseSpacer =
@@ -1251,7 +1446,7 @@
                 playLocked = false;
                 if (startGate.parentNode) startGate.remove();
                 audioUnlocked = true;
-                if (STATE.currentTurn && lastAnnouncedTurn === null) {
+                if (!STATE.waitingModeSelect && STATE.currentTurn && lastAnnouncedTurn === null) {
                     lastAnnouncedTurn = STATE.currentTurn;
                     announceTurn(STATE.currentTurn);
                 }
@@ -1409,6 +1604,7 @@
             setVoiceBusy(false);
 
             if (typeof resetTable === 'function') resetTable();
+            STATE.waitingModeSelect = false;
             arrimeActive = true;
             arrimeTouchedLeft = { player: false, ai: false };
 
