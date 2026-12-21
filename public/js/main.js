@@ -70,7 +70,15 @@ function syncBallColorDropdown() {
     const scoreBox = document.getElementById('score-box');
 
     if (playerSel) playerSel.style.display = isPractice ? 'none' : 'inline-block';
-    if (lessonSel) lessonSel.style.display = isClases ? 'inline-block' : 'none';
+    if (lessonSel) {
+        lessonSel.style.display = isClases ? 'inline-block' : 'none';
+        if (!lessonSel.querySelector('option[value="masse_practice"]')) {
+            const opt = document.createElement('option');
+            opt.value = 'masse_practice';
+            opt.textContent = 'Clase 6: Massé (Curva)';
+            lessonSel.appendChild(opt);
+        }
+    }
     if (trickSel) trickSel.style.display = isTrucos ? 'inline-block' : 'none';
     if (demoBtn) demoBtn.style.display = isTrucos ? 'inline-block' : 'none';
     if (tryBtn) tryBtn.style.display = isTrucos ? 'inline-block' : 'none';
@@ -197,6 +205,8 @@ function resetSpin() {
 function setupLesson(midX, midY, r) {
     const d = 24;
     resetSpin();
+    STATE.cueElevation = 0;
+    if (typeof window.syncElevationUI === 'function') window.syncElevationUI();
 
     if (STATE.currentLesson === 'follow') {
         STATE.balls.push(new Ball(midX - 180, midY, r, 'white', 'white', true));
@@ -230,6 +240,22 @@ function setupLesson(midX, midY, r) {
         STATE.pins.push(new Pin(midX, midY - d, false));
         STATE.pins.push(new Pin(midX, midY + d, false));
         setStatus('CLASE 5 (Por Banda): Los palitos tapan el tiro directo. Usá la banda superior o inferior para llegar a la amarilla.');
+    } else if (STATE.currentLesson === 'masse_practice') {
+        STATE.balls.push(new Ball(midX - 200, midY, r, 'white', 'white', true));
+        STATE.balls.push(new Ball(midX + 120, midY + 10, r, 'red', 'red', false));
+        STATE.balls.push(new Ball(midX + 195, midY + 55, r, 'yellow', 'yellow', true));
+        STATE.pins.push(new Pin(midX, midY, true));
+        STATE.pins.push(new Pin(midX - d, midY, false));
+        STATE.pins.push(new Pin(midX + d, midY, false));
+        STATE.pins.push(new Pin(midX, midY - d, false));
+        STATE.pins.push(new Pin(midX, midY + d, false));
+        STATE.spinX = 0.85;
+        STATE.spinY = 0.1;
+        STATE.cueElevation = 55;
+        STATE.aimAngle = (-38 * Math.PI) / 180;
+        updateSpinUI();
+        if (typeof window.syncElevationUI === 'function') window.syncElevationUI();
+        setStatus('CLASE 6 (Massé): Taco elevado a 55° + Efecto Derecho. Mirá el arco curvo alrededor de los palitos y tirá (o arrastrá las bolas).');
     }
 }
 
@@ -243,6 +269,7 @@ const CHAMPIONSHIP_TRICKS = {
         sx: 0.85,
         sy: 0.2,
         curve: 0.16,
+        elevDeg: 50,
         allowPlayerCurve: true,
         hasPins: true,
         balls: (midX, midY, r) => [
@@ -307,6 +334,7 @@ const CHAMPIONSHIP_TRICKS = {
         sx: 0.9,
         sy: 0.0,
         curve: 0.22,
+        elevDeg: 55,
         allowPlayerCurve: true,
         hasPins: true,
         balls: (midX, midY, r) => [
@@ -323,6 +351,7 @@ const CHAMPIONSHIP_TRICKS = {
         sx: 0.95,
         sy: 0.1,
         curve: 0.30,
+        elevDeg: 65,
         allowPlayerCurve: true,
         hasPins: true,
         balls: (midX, midY, r) => [
@@ -339,6 +368,7 @@ const CHAMPIONSHIP_TRICKS = {
         sx: -0.95,
         sy: -0.1,
         curve: -0.44,
+        elevDeg: 75,
         allowPlayerCurve: true,
         hasPins: true,
         balls: (midX, midY, r) => [
@@ -378,8 +408,10 @@ function setupTrick(midX, midY, r) {
     }
     STATE.spinX = tr.sx;
     STATE.spinY = tr.sy;
+    STATE.cueElevation = tr.elevDeg || 0;
     STATE.aimAngle = (tr.demoAngleDeg * Math.PI) / 180;
     updateSpinUI();
+    if (typeof window.syncElevationUI === 'function') window.syncElevationUI();
     setStatus(`🏆 ${tr.title}: ${tr.desc} Presioná "▶ Ver Demo" o tirá para intentarlo.`);
 }
 
@@ -420,7 +452,9 @@ function runTrickDemo() {
     const targetAngle = (tr.demoAngleDeg * Math.PI) / 180;
     STATE.spinX = tr.sx;
     STATE.spinY = tr.sy;
+    STATE.cueElevation = tr.elevDeg || 0;
     updateSpinUI();
+    if (typeof window.syncElevationUI === 'function') window.syncElevationUI();
 
     // Telestrator / Chambon path disabled for smoother performance
     STATE.trickTelestrator = null;
@@ -711,6 +745,13 @@ canvas.addEventListener('mousemove', (e) => {
         canvas.style.cursor = '';
     }
 
+    if (STATE.arrimeActive) {
+        STATE.aimAngle = Math.PI;
+        lastMouseX = null;
+        lastMouseY = null;
+        return;
+    }
+
     if (STATE.waitingModeSelect || STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress || STATE.isCharging || STATE.aimLocked) {
         lastMouseX = null;
         lastMouseY = null;
@@ -873,7 +914,9 @@ canvas.addEventListener('touchstart', (e) => {
     if (STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress || STATE.trickDemoRunning) return;
 
     const cue = getActiveCueBall();
-    if (cue && Math.hypot(cue.x - mx, cue.y - my) > cue.r + 12) {
+    if (STATE.arrimeActive) {
+        STATE.aimAngle = Math.PI;
+    } else if (cue && Math.hypot(cue.x - mx, cue.y - my) > cue.r + 12) {
         STATE.aimAngle = Math.atan2(cue.y - my, cue.x - mx);
     }
 
@@ -947,6 +990,7 @@ window.addEventListener('keydown', (e) => {
     }
 
     if (STATE.isPaused || STATE.currentTurn !== 'player' || isMoving() || STATE.shotInProgress) return;
+    if (STATE.arrimeActive) { STATE.aimAngle = Math.PI; return; }
     const step = e.shiftKey ? 0.0015 : 0.005;
     if (e.key === 'ArrowLeft') STATE.aimAngle -= step;
     else if (e.key === 'ArrowRight') STATE.aimAngle += step;
@@ -1521,10 +1565,12 @@ function draw() {
 
         if (showPlayerCue) {
             drawLaserAim(cue, nx, ny);
+        } else if (showAICue && STATE.trickDemoRunning && (STATE.cueElevation || 0) > 4) {
+            drawMasseArcPreview(cue, nx, ny);
         }
 
         ctx.save();
-        const elevDeg = showPlayerCue ? (STATE.cueElevation || 0) : 0;
+        const elevDeg = (showPlayerCue || STATE.trickDemoRunning) ? (STATE.cueElevation || 0) : 0;
         const elevRad = (elevDeg * Math.PI) / 180;
         const cosE = Math.max(0.24, Math.cos(elevRad));
         const cueLen = 240 * cosE;
@@ -1557,12 +1603,13 @@ function draw() {
             : '#0066cc';
         ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - nx * 2, sy - ny * 2); ctx.stroke();
 
-        if (showPlayerCue && Math.abs(STATE.spinY) > 0.2) {
+        const showBadges = showPlayerCue || STATE.trickDemoRunning;
+        if (showBadges && Math.abs(STATE.spinY) > 0.2) {
             ctx.font = 'bold 10px Inter, sans-serif';
             ctx.fillStyle = STATE.spinY > 0 ? '#ffb84d' : '#66e0ff';
             ctx.fillText(STATE.spinY > 0 ? '▲ ALTO' : '▼ BAJO', sx - nx * 36 + 8, sy - ny * 36 - 8);
         }
-        if (showPlayerCue && elevDeg > 4) {
+        if (showBadges && elevDeg > 4) {
             ctx.font = 'bold 10px Inter, sans-serif';
             ctx.fillStyle = elevDeg >= 55 ? '#ff8585' : '#f5d27a';
             ctx.fillText(`📐 ${elevDeg}° MASSÉ`, sx - nx * 24 + 8, sy - ny * 24 + 14);
