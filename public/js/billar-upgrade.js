@@ -25,6 +25,58 @@
             return;
         }
 
+        // 0.5 RENAME DEFAULT/SAVED PLAYERS (Daniel Plada -> Daniel, Beto Linares -> Beto)
+        (function normalizePlayerNames() {
+            const RENAME_MAP = {
+                'daniel plada': 'Daniel',
+                'beto linares': 'Beto'
+            };
+            const mapName = (n) => {
+                if (!n || typeof n !== 'string') return n;
+                const mapped = RENAME_MAP[n.trim().toLowerCase()];
+                return mapped || n;
+            };
+
+            let changed = false;
+            if (typeof DEFAULT_OPPONENTS !== 'undefined' && Array.isArray(DEFAULT_OPPONENTS)) {
+                DEFAULT_OPPONENTS.forEach(p => {
+                    const nn = mapName(p.name);
+                    if (nn !== p.name) { p.name = nn; changed = true; }
+                });
+            }
+            if (Array.isArray(STATE.opponents)) {
+                const seen = new Set();
+                const cleaned = [];
+                for (const p of STATE.opponents) {
+                    const nn = mapName(p.name);
+                    if (nn !== p.name) { p.name = nn; changed = true; }
+                    const key = (p.name || '').trim().toLowerCase();
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        cleaned.push(p);
+                    } else {
+                        changed = true;
+                    }
+                }
+                STATE.opponents = cleaned;
+            }
+            if (STATE.playerName) {
+                const nn = mapName(STATE.playerName);
+                if (nn !== STATE.playerName) { STATE.playerName = nn; changed = true; }
+            }
+            if (STATE.aiName) {
+                const nn = mapName(STATE.aiName);
+                if (nn !== STATE.aiName) { STATE.aiName = nn; changed = true; }
+            }
+            if (changed) {
+                if (typeof saveOpponents === 'function') saveOpponents();
+                if (typeof savePlayerName === 'function') savePlayerName();
+                if (typeof populatePlayerSelect === 'function') populatePlayerSelect();
+                if (typeof populateOpponentSelect === 'function') populateOpponentSelect();
+                if (typeof updateUI === 'function') updateUI();
+            }
+        })();
+
         function getAvailableArea() {
             const header = document.querySelector('header');
             const footer = document.querySelector('footer, .footer-grid, .footer-box');
@@ -457,9 +509,41 @@
 
                 const winnerTurn = pScore >= target ? 'player' : 'ai';
                 const winnerName = getActiveSpeakerName(winnerTurn);
+
+                // Auto-adjust player skill % on match completion
+                let skillNote = '';
+                if (Array.isArray(STATE.opponents)) {
+                    const pName = STATE.playerName || 'Jugador';
+                    let pObj = STATE.opponents.find(p => p.name.toLowerCase() === pName.toLowerCase());
+                    if (!pObj) {
+                        pObj = { name: pName, skill: 50 };
+                        STATE.opponents.unshift(pObj);
+                    }
+                    const aiObj = STATE.opponents.find(p => p.name.toLowerCase() === (STATE.aiName || '').toLowerCase());
+                    const oldSkill = pObj.skill;
+                    let delta = 0;
+                    if (winnerTurn === 'player') {
+                        delta = (aiObj && aiObj.skill > oldSkill) ? 3 : 2;
+                    } else {
+                        delta = -1;
+                    }
+                    const newSkill = Math.max(10, Math.min(100, oldSkill + delta));
+                    pObj.skill = newSkill;
+                    if (typeof saveOpponents === 'function') saveOpponents();
+                    if (typeof populatePlayerSelect === 'function') populatePlayerSelect();
+                    if (typeof populateOpponentSelect === 'function') populateOpponentSelect();
+
+                    if (newSkill !== oldSkill) {
+                        const sign = delta > 0 ? `+${delta}%` : `${delta}%`;
+                        const arrow = delta > 0 ? '📈' : '📉';
+                        skillNote = `\n${arrow} Nivel de ${pObj.name}: ${oldSkill}% → ${newSkill}% (${sign})`;
+                    }
+                }
+
                 document.getElementById('bt-winner-title').textContent = `🏆 ¡Ganó ${winnerName}!`;
+                document.getElementById('bt-winner-sub').style.whiteSpace = 'pre-line';
                 document.getElementById('bt-winner-sub').textContent =
-                    `Partida a ${target} puntos — ${getActiveSpeakerName('player')}: ${pScore} | ${getActiveSpeakerName('ai')}: ${aScore}`;
+                    `Partida a ${target} puntos — ${getActiveSpeakerName('player')}: ${pScore} | ${getActiveSpeakerName('ai')}: ${aScore}${skillNote}`;
                 winnerOverlay.style.display = 'flex';
                 speakPhrase(`Partida terminada. Ganó ${winnerName}.`);
             }
@@ -1439,12 +1523,21 @@
         `;
         document.head.appendChild(gateStyle);
 
+        const isFirstVisit = !localStorage.getItem('bt_profile_created');
+        const firstVisitField = isFirstVisit ? `
+                <div style="margin-bottom:16px;text-align:left;">
+                    <label for="bt-first-name" style="display:block;font-size:12px;color:#f5d27a;font-weight:700;margin-bottom:5px;">👤 ¿Cómo te llamás? (creá tu jugador)</label>
+                    <input type="text" id="bt-first-name" maxlength="24" placeholder="Tu nombre (empezás en 50%)" style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:7px;border:1px solid #c9a14a;background:#120804;color:#f8ecd1;font-size:14px;outline:none;">
+                </div>
+        ` : '';
+
         const startGate = document.createElement('div');
         startGate.id = 'bt-start-gate';
         startGate.innerHTML = `
             <div class="bt-gate-card">
                 <div class="bt-gate-title">🎱 BAR EL TURISTA</div>
                 <div class="bt-gate-sub">"Juegue suave, que las bolas no son bueyes ni los tacos son picana."</div>
+                ${firstVisitField}
                 <button type="button" class="bt-gate-btn" id="bt-enter-fs">⛶ JUGAR EN PANTALLA COMPLETA</button>
                 <button type="button" class="bt-gate-skip" id="bt-skip-fs">Jugar en ventana normal</button>
             </div>
@@ -1474,6 +1567,25 @@
             function finishGate() {
                 if (finishing) return;
                 finishing = true;
+                const nameInput = document.getElementById('bt-first-name');
+                if (nameInput) {
+                    const typed = nameInput.value.trim();
+                    if (typed) {
+                        if (Array.isArray(STATE.opponents)) {
+                            const existing = STATE.opponents.find(p => p.name.toLowerCase() === typed.toLowerCase());
+                            if (!existing) {
+                                STATE.opponents.unshift({ name: typed, skill: 50 });
+                            }
+                        }
+                        STATE.playerName = typed;
+                        if (typeof saveOpponents === 'function') saveOpponents();
+                        if (typeof savePlayerName === 'function') savePlayerName();
+                        if (typeof populatePlayerSelect === 'function') populatePlayerSelect();
+                        if (typeof populateOpponentSelect === 'function') populateOpponentSelect();
+                        if (typeof updateUI === 'function') updateUI();
+                    }
+                    localStorage.setItem('bt_profile_created', '1');
+                }
                 unlockGameAfterLayout();
             }
 
