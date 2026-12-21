@@ -284,6 +284,65 @@
             return STATE.aiName || STATE.opponentName || 'Contrario';
         }
 
+        const KNOWN_AI_CLIPS = new Set(['daniel', 'beto']);
+        let activeAudioEl = null;
+
+        function stopActiveVoiceAudio() {
+            if (activeAudioEl) {
+                try { activeAudioEl.pause(); activeAudioEl.currentTime = 0; } catch (e) {}
+                activeAudioEl = null;
+            }
+            if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        function playClipSequence(keys, fallbackText, onDone) {
+            if (!voiceEnabled || !audioUnlocked) {
+                if (onDone) onDone();
+                return;
+            }
+            stopActiveVoiceAudio();
+            const list = Array.isArray(keys) ? keys.filter(Boolean) : [keys].filter(Boolean);
+            if (!list.length) {
+                if (fallbackText) speakPhrase(fallbackText, onDone);
+                else if (onDone) onDone();
+                return;
+            }
+
+            let idx = 0;
+            function next() {
+                if (idx >= list.length) {
+                    activeAudioEl = null;
+                    if (onDone) onDone();
+                    return;
+                }
+                const key = list[idx++];
+                const audio = new Audio(`./audio/${key}.mp3`);
+                activeAudioEl = audio;
+                let handled = false;
+                const finishOne = () => {
+                    if (handled) return;
+                    handled = true;
+                    next();
+                };
+                const failFallback = () => {
+                    if (handled) return;
+                    handled = true;
+                    activeAudioEl = null;
+                    if (fallbackText) speakPhrase(fallbackText, onDone);
+                    else if (onDone) onDone();
+                };
+                audio.onended = finishOne;
+                audio.onerror = failFallback;
+                const p = audio.play();
+                if (p && typeof p.catch === 'function') {
+                    p.catch(failFallback);
+                }
+            }
+            next();
+        }
+
         function speakPhrase(text, onDone) {
             if (!voiceEnabled || !audioUnlocked || !('speechSynthesis' in window) || !text) {
                 if (onDone) onDone();
@@ -314,7 +373,7 @@
         }
 
         function announceTurn(turn) {
-            if (matchWinnerShown || !voiceEnabled || !audioUnlocked || !('speechSynthesis' in window)) {
+            if (matchWinnerShown || !voiceEnabled || !audioUnlocked) {
                 setVoiceBusy(false);
                 return;
             }
@@ -323,40 +382,48 @@
                 return;
             }
 
-            const name = getActiveSpeakerName(turn);
-            if (!name) {
-                setVoiceBusy(false);
-                return;
-            }
-
             setVoiceBusy(true);
-            speakPhrase(`Tira ${name}`, () => {
-                setVoiceBusy(false);
-            });
+            if (turn === 'player') {
+                playClipSequence(['tu_turno'], 'Tu turno', () => {
+                    setVoiceBusy(false);
+                });
+            } else {
+                const aiName = getActiveSpeakerName('ai');
+                const aiKey = (aiName || '').trim().toLowerCase();
+                const clipKey = KNOWN_AI_CLIPS.has(aiKey) ? `tira_${aiKey}` : 'tira_rival';
+                playClipSequence([clipKey], `Tira ${aiName}`, () => {
+                    setVoiceBusy(false);
+                });
+            }
         }
 
-        function announcePointsAndTurn(pointsText, nextTurn) {
+        function announcePointsAndTurn(pointsText, nextTurn, clipKeys) {
             if (matchWinnerShown) { setVoiceBusy(false); return; }
             if (pendingTurnTimer) {
                 clearTimeout(pendingTurnTimer);
                 pendingTurnTimer = null;
             }
-            if (!voiceEnabled || !audioUnlocked || !('speechSynthesis' in window)) {
+            if (!voiceEnabled || !audioUnlocked) {
                 setVoiceBusy(false);
                 return;
             }
             setVoiceBusy(true);
-            speakPhrase(pointsText, () => {
+            const afterPts = () => {
                 if (!nextTurn) {
                     setVoiceBusy(false);
                     return;
                 }
-                // Space out "Tira <nombre>" by 750ms after points for clarity
+                // Space out next turn announcement by 650ms after points for clarity
                 pendingTurnTimer = setTimeout(() => {
                     pendingTurnTimer = null;
                     announceTurn(nextTurn);
-                }, 750);
-            });
+                }, 650);
+            };
+            if (clipKeys && clipKeys.length) {
+                playClipSequence(clipKeys, pointsText, afterPts);
+            } else {
+                speakPhrase(pointsText, afterPts);
+            }
         }
 
         function checkAndAnnounceTurnChange() {
@@ -381,18 +448,20 @@
                     lastAnnouncedTurn = STATE.currentTurn;
 
                     if (STATE.gameMode === 'carambola') {
-                        announcePointsAndTurn('Carambola', null);
+                        announcePointsAndTurn('Carambola', null, ['carambola']);
                     } else {
                         const parts = [];
+                        const clips = [];
                         if (pDelta > 0) {
-                            const pName = getActiveSpeakerName('player');
-                            parts.push(`${pDelta === 1 ? 'un punto' : pDelta + ' puntos'} para ${pName}`);
+                            parts.push(`${pDelta === 1 ? 'un punto' : pDelta + ' puntos'} para vos`);
+                            if (pDelta >= 1 && pDelta <= 16) clips.push(`pts_${pDelta}`, 'para_vos');
                         }
                         if (aDelta > 0) {
                             const aName = getActiveSpeakerName('ai');
                             parts.push(`${aDelta === 1 ? 'un punto' : aDelta + ' puntos'} para ${aName}`);
+                            if (aDelta >= 1 && aDelta <= 16) clips.push(`pts_${aDelta}`, 'para_rival');
                         }
-                        announcePointsAndTurn(parts.join('. '), STATE.currentTurn);
+                        announcePointsAndTurn(parts.join('. '), STATE.currentTurn, clips.length ? clips : null);
                     }
                 } else if (turnChanged) {
                     lastAnnouncedTurn = STATE.currentTurn;
@@ -569,7 +638,7 @@
                 document.getElementById('bt-winner-sub').textContent =
                     `Partida a ${target} puntos — ${getActiveSpeakerName('player')}: ${pScore} | ${getActiveSpeakerName('ai')}: ${aScore}${skillNote}`;
                 winnerOverlay.style.display = 'flex';
-                speakPhrase(`Partida terminada. Ganó ${winnerName}.`);
+                playClipSequence([winnerTurn === 'player' ? 'ganaste_partida' : 'gano_partida_rival'], `Partida terminada. Ganó ${winnerName}.`);
             }
         }
 
@@ -992,8 +1061,8 @@
             voiceEnabled = !voiceEnabled;
             voiceBtn.textContent = voiceEnabled ? '🎙️' : '🔇';
             voiceBtn.style.opacity = voiceEnabled ? '1' : '0.5';
-            if (!voiceEnabled && 'speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
+            if (!voiceEnabled) {
+                stopActiveVoiceAudio();
                 setVoiceBusy(false);
             }
         });
@@ -2046,7 +2115,7 @@
             if (typeof setStatus === 'function') {
                 setStatus('🎯 ARRIME (desde los 3 puntos): Tirá hacia la banda izquierda para volver lo más cerca posible de la banda derecha.');
             }
-            speakPhrase('Arrime. Tirá hacia la banda izquierda para volver cerca de la banda derecha.');
+            playClipSequence(['arrime'], 'Arrime. Tirá hacia la banda izquierda para volver cerca de la banda derecha.');
         }
 
         function launchAIArrimeShot() {
@@ -2113,13 +2182,13 @@
                 `;
                 document.getElementById('bt-arrime-p1').onclick = () => finishArrimeAndStartMatch('player');
                 document.getElementById('bt-arrime-ai').onclick = () => finishArrimeAndStartMatch('ai');
-                speakPhrase(`Ganó el arrime ${pName}. Elegí quién empieza.`);
+                playClipSequence(['ganaste_arrime'], 'Ganaste el arrime. Elegí quién empieza.');
             } else {
                 btns.innerHTML = `
                     <button type="button" class="bt-winner-btn" id="bt-arrime-go">▶ Empieza ${aName}</button>
                 `;
                 document.getElementById('bt-arrime-go').onclick = () => finishArrimeAndStartMatch('ai');
-                speakPhrase(`Ganó el arrime ${aName}. Empieza ${aName}.`);
+                playClipSequence(['gano_arrime_rival'], `Ganó el arrime ${aName}. Empieza ${aName}.`);
             }
             arrimeOverlay.style.display = 'flex';
         }
