@@ -88,6 +88,7 @@ function syncBallColorDropdown() {
 
     setSel.innerHTML = `
         <option value="traditional">Bolas: Tradicional (Blancas)</option>
+        <option value="barrio">Bolas: De Barrio / Rioplatense (Chico rápido)</option>
         <option value="competition">Bolas: Sin Puntos (Blanca/Amarilla/Roja)</option>
         <option value="modern">Bolas: Moderna (Con Puntos)</option>
     `;
@@ -353,6 +354,11 @@ function getCurrentTrick() {
 }
 
 function getActivePlayerCurve(sx) {
+    const elev = STATE.cueElevation || 0;
+    if (elev > 4) {
+        const elevFactor = Math.sin((elev * Math.PI) / 180);
+        return sx * elevFactor * 0.34;
+    }
     if (STATE.gameMode !== 'trucos') return 0;
     const tr = getCurrentTrick();
     return tr.allowPlayerCurve ? sx * 0.22 : 0;
@@ -494,6 +500,14 @@ function resetTable() {
             STATE.balls.push(new Ball(midX - 180, midY, r, 'white', 'white', false));
             STATE.balls.push(new Ball(midX + 180, midY - 30, r, 'white', 'white_dotted', false));
             STATE.balls.push(new Ball(midX + 90, midY + 45, r, 'red', 'red', false));
+        } else if (STATE.ballSet === 'barrio') {
+            // De Barrio / Rioplatense: Plain White, Yellow, and smaller, lighter, faster Red ("el chico")
+            const chicoR = TABLE.SMALL_RED_RADIUS || Math.round(r * 0.84);
+            STATE.balls.push(new Ball(midX - 180, midY, r, 'white', 'white', false));
+            STATE.balls.push(new Ball(midX + 180, midY - 30, r, 'yellow', 'yellow', false));
+            const chico = new Ball(midX + 90, midY + 45, chicoR, 'red', 'red', false);
+            chico.isChico = true;
+            STATE.balls.push(chico);
         } else if (STATE.ballSet === 'competition') {
             // Carambola Sin Puntos: Plain White, Yellow, and Red (no spin dots)
             STATE.balls.push(new Ball(midX - 180, midY, r, 'white', 'white', false));
@@ -511,6 +525,14 @@ function resetTable() {
             STATE.balls.push(new Ball(midX - 180, midY + 45, r, 'white', 'white', false));
             STATE.balls.push(new Ball(midX - 100, midY - 55, r, 'white', 'white_dotted', false));
             STATE.balls.push(new Ball(midX + 200, midY + 15, TABLE.SMALL_RED_RADIUS, 'red', 'red', false));
+        } else if (STATE.ballSet === 'barrio') {
+            // De Barrio / Rioplatense: smaller, lighter, faster Red ("el chico")
+            const chicoR = TABLE.SMALL_RED_RADIUS || Math.round(r * 0.84);
+            STATE.balls.push(new Ball(midX - 180, midY + 45, r, 'white', 'white', false));
+            STATE.balls.push(new Ball(midX - 100, midY - 55, r, 'yellow', 'yellow', false));
+            const chico = new Ball(midX + 200, midY + 15, chicoR, 'red', 'red', false);
+            chico.isChico = true;
+            STATE.balls.push(chico);
         } else {
             STATE.balls.push(new Ball(midX - 180, midY + 45, r, 'white', 'white', useProDots));
             STATE.balls.push(new Ball(midX - 100, midY - 55, r, 'yellow', 'yellow', useProDots));
@@ -541,11 +563,37 @@ function executeShotForce(force, angle, sx, sy, curve = 0) {
     // Saving / VCR snapshot & heavy debug trajectory disabled for maximum smoothness
     STATE.lastShotDebug = null;
     STATE.trickTelestrator = null;
-    cue.vx = Math.cos(angle) * force;
-    cue.vy = Math.sin(angle) * force;
+    const elevDeg = (STATE.currentTurn === 'player' && !STATE.trickDemoRunning) ? (STATE.cueElevation || 0) : 0;
+    const nx = Math.cos(angle);
+    const ny = Math.sin(angle);
+
+    cue.masseEnergy = 0;
+    cue.masseAx = 0;
+    cue.masseAy = 0;
+
+    if (elevDeg > 4 && (Math.abs(sx) > 0.05 || sy < -0.1)) {
+        const elevF = Math.sin((elevDeg * Math.PI) / 180);
+        // Steep elevation puts more cue energy into spin and less into initial forward speed
+        const initSpeed = force * (1.0 - 0.52 * elevF * elevF);
+        cue.vx = nx * initSpeed;
+        cue.vy = ny * initSpeed;
+        // Right-hand perpendicular (-ny, nx) curves to the shooter's right when sx > 0 (left when sx < 0)
+        const px = -ny;
+        const py = nx;
+        const sideMag = sx * elevF * 1.45;
+        const backMag = (Math.max(0, elevF - 0.55) * 2.4 + Math.max(0, -sy) * 0.65 * elevF) * Math.max(0.35, Math.abs(sx));
+        cue.masseAx = px * sideMag - nx * backMag;
+        cue.masseAy = py * sideMag - ny * backMag;
+        cue.masseEnergy = force * (0.55 + 0.65 * elevF);
+        cue.curve = 0; // Handled directly by masseEnergy in main loop
+    } else {
+        cue.vx = nx * force;
+        cue.vy = ny * force;
+        cue.curve = curve;
+    }
+
     cue.spinX = sx;
     cue.spinY = sy;
-    cue.curve = curve;
     cue.spinAppliedOnHit = false;
 
     STATE.shotInProgress = true;
@@ -561,7 +609,12 @@ function executeShotForce(force, angle, sx, sy, curve = 0) {
     document.getElementById('power-fill').style.width = '0%';
 
     if (STATE.currentTurn === 'player') {
+        if ((STATE.cueElevation || 0) >= 55 && force >= 16) {
+            setStatus('⚠️ ¡Cuidado con el paño! Massé muy parado y fuerte.');
+        }
         resetSpin();
+        STATE.cueElevation = 0;
+        if (typeof window.syncElevationUI === 'function') window.syncElevationUI();
     }
 }
 
@@ -896,8 +949,113 @@ function drawChambonPreview(cue) {
     ctx.restore();
 }
 
+function drawMasseArcPreview(cue, nx, ny) {
+    const elevDeg = STATE.cueElevation || 0;
+    const sx = STATE.spinX || 0;
+    const sy = STATE.spinY || 0;
+    if (elevDeg <= 4 || (Math.abs(sx) <= 0.05 && sy >= -0.1)) return false;
+
+    const previewForce = STATE.isCharging ? powerToForce(Math.max(STATE.power, 0.8)) : 12.0;
+    const elevF = Math.sin((elevDeg * Math.PI) / 180);
+    const initSpeed = previewForce * (1.0 - 0.52 * elevF * elevF);
+
+    let x = cue.x;
+    let y = cue.y;
+    let vx = nx * initSpeed;
+    let vy = ny * initSpeed;
+
+    const px = -ny;
+    const py = nx;
+    const sideMag = sx * elevF * 1.45;
+    const backMag = (Math.max(0, elevF - 0.55) * 2.4 + Math.max(0, -sy) * 0.65 * elevF) * Math.max(0.35, Math.abs(sx));
+    const masseAx = px * sideMag - nx * backMag;
+    const masseAy = py * sideMag - ny * backMag;
+    let masseEnergy = previewForce * (0.55 + 0.65 * elevF);
+
+    const left = TABLE.OFFSET_X + TABLE.RAIL + cue.r;
+    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cue.r;
+    const top = TABLE.OFFSET_Y + TABLE.RAIL + cue.r;
+    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cue.r;
+
+    const SUBSTEPS = 4;
+    const fric = Math.pow(0.988, 1 / SUBSTEPS);
+    const pts = [{ x, y }];
+    let hitBall = null;
+
+    for (let s = 0; s < 260; s++) {
+        x += vx / SUBSTEPS;
+        y += vy / SUBSTEPS;
+        vx *= fric;
+        vy *= fric;
+
+        if (masseEnergy > 0.01) {
+            const stepAcc = (masseEnergy * 0.017) / SUBSTEPS;
+            vx += masseAx * stepAcc;
+            vy += masseAy * stepAcc;
+            masseEnergy *= 0.991;
+        }
+
+        const v = Math.hypot(vx, vy);
+        if (v < 0.08 && masseEnergy <= 0.05) break;
+
+        // Stop preview at rail
+        if (x <= left || x >= right || y <= top || y >= bottom) {
+            x = Math.max(left, Math.min(right, x));
+            y = Math.max(top, Math.min(bottom, y));
+            pts.push({ x, y });
+            break;
+        }
+
+        // Stop preview at first ball contact
+        for (const b of STATE.balls) {
+            if (b === cue) continue;
+            if (Math.hypot(b.x - x, b.y - y) <= cue.r + b.r) {
+                hitBall = b;
+                break;
+            }
+        }
+        if (s % 2 === 0 || hitBall) pts.push({ x, y });
+        if (hitBall) break;
+    }
+
+    if (pts.length < 2) return false;
+
+    ctx.save();
+    // Faint straight reference line
+    ctx.setLineDash([2, 5]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(cue.x, cue.y);
+    ctx.lineTo(cue.x + nx * 120, cue.y + ny * 120);
+    ctx.stroke();
+
+    // Curved Massé arc
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = elevDeg >= 55 ? 'rgba(255, 133, 133, 0.85)' : 'rgba(245, 210, 122, 0.85)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+    }
+    ctx.stroke();
+
+    // Ghost ball at end / impact point
+    const end = pts[pts.length - 1];
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(end.x, end.y, hitBall ? cue.r : cue.r * 0.45, 0, Math.PI * 2);
+    ctx.strokeStyle = hitBall ? 'rgba(255, 215, 0, 0.75)' : 'rgba(245, 210, 122, 0.5)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+    return true;
+}
+
 function drawLaserAim(cue, nx, ny) {
     if (!STATE.laserAim) return;
+    if (drawMasseArcPreview(cue, nx, ny)) return;
     /*
     if (STATE.chambonHelp) {
         drawChambonPreview(cue);
@@ -1243,9 +1401,12 @@ function draw() {
         }
 
         ctx.save();
-        const cueLen = 240;
+        const elevDeg = showPlayerCue ? (STATE.cueElevation || 0) : 0;
+        const elevRad = (elevDeg * Math.PI) / 180;
+        const cosE = Math.max(0.24, Math.cos(elevRad));
+        const cueLen = 240 * cosE;
         const pullBack = showPlayerCue
-            ? 24 + (STATE.isCharging ? STATE.power * 1.5 : 0)
+            ? (24 + (STATE.isCharging ? STATE.power * 1.5 : 0)) * (0.45 + 0.55 * cosE)
             : 24 + STATE.aiCuePullBack;
 
         const sx = cue.x - nx * pullBack;
@@ -1253,15 +1414,16 @@ function draw() {
         const ex = cue.x - nx * (pullBack + cueLen);
         const ey = cue.y - ny * (pullBack + cueLen);
 
+        const shadowOff = 4 + Math.sin(elevRad) * 14;
         ctx.lineCap = 'round';
-        ctx.lineWidth = 5.5; ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-        ctx.beginPath(); ctx.moveTo(sx - nx * 4 + 4, sy - ny * 4 + 4); ctx.lineTo(ex + 4, ey + 4); ctx.stroke();
+        ctx.lineWidth = 5.5; ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath(); ctx.moveTo(sx - nx * 4 + 4, sy - ny * 4 + 4); ctx.lineTo(ex + shadowOff, ey + shadowOff); ctx.stroke();
 
-        ctx.lineWidth = 5.5; ctx.strokeStyle = showPlayerCue ? '#231107' : '#4a1212';
-        ctx.beginPath(); ctx.moveTo(sx - nx * 90, sy - ny * 90); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.lineWidth = 5.5 + Math.sin(elevRad) * 2.5; ctx.strokeStyle = showPlayerCue ? '#231107' : '#4a1212';
+        ctx.beginPath(); ctx.moveTo(sx - nx * (90 * cosE), sy - ny * (90 * cosE)); ctx.lineTo(ex, ey); ctx.stroke();
 
         ctx.lineWidth = 3.8; ctx.strokeStyle = '#e3c69c';
-        ctx.beginPath(); ctx.moveTo(sx - nx * 8, sy - ny * 8); ctx.lineTo(sx - nx * 140, sy - ny * 140); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx - nx * (8 * cosE), sy - ny * (8 * cosE)); ctx.lineTo(sx - nx * (140 * cosE), sy - ny * (140 * cosE)); ctx.stroke();
 
         ctx.lineWidth = 3.0; ctx.strokeStyle = '#ffffff';
         ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - nx * 7, sy - ny * 7); ctx.stroke();
@@ -1276,6 +1438,11 @@ function draw() {
             ctx.font = 'bold 10px Inter, sans-serif';
             ctx.fillStyle = STATE.spinY > 0 ? '#ffb84d' : '#66e0ff';
             ctx.fillText(STATE.spinY > 0 ? '▲ ALTO' : '▼ BAJO', sx - nx * 36 + 8, sy - ny * 36 - 8);
+        }
+        if (showPlayerCue && elevDeg > 4) {
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.fillStyle = elevDeg >= 55 ? '#ff8585' : '#f5d27a';
+            ctx.fillText(`📐 ${elevDeg}° MASSÉ`, sx - nx * 24 + 8, sy - ny * 24 + 14);
         }
 
         ctx.restore();
@@ -1331,12 +1498,25 @@ function loop(timestamp) {
         substepAccumulator -= stepsThisFrame;
 
         for (let s = 0; s < stepsThisFrame; s++) {
+            let chicoBall = null;
+            let chicoPrevVx = 0;
+            let chicoPrevVy = 0;
+
             STATE.balls.forEach(b => {
                 b.update(SUBSTEPS);
+                // Real Massé spin-friction curve (goes forward, bends around balls, and hooks back at steep angles)
+                if (b.masseEnergy && b.masseEnergy > 0.01) {
+                    const stepAcc = (b.masseEnergy * 0.017) / SUBSTEPS;
+                    b.vx += b.masseAx * stepAcc;
+                    b.vy += b.masseAy * stepAcc;
+                    b.masseEnergy *= (b.hasCollidedThisTurn && b.hasCollidedThisTurn.size > 0) ? 0.94 : 0.991;
+                    if (b.masseEnergy <= 0.01) b.masseEnergy = 0;
+                }
                 // Natural two-stage rolling brake: brisk slowdown + smooth "dying roll" settle (no sudden snap)
                 const v = Math.hypot(b.vx, b.vy);
                 if (v > 0 && v < 1.6) {
-                    const decel = v > 0.45 ? 0.0055 : 0.0026;
+                    let decel = v > 0.45 ? 0.0055 : 0.0026;
+                    if (b.isChico) decel *= 0.85; // Lighter chico rolls slightly livelier
                     const newV = v - decel;
                     if (newV <= 0.035) {
                         b.vx = 0;
@@ -1349,8 +1529,22 @@ function loop(timestamp) {
                         b.vy *= scale;
                     }
                 }
+                if (b.isChico) {
+                    chicoBall = b;
+                    chicoPrevVx = b.vx;
+                    chicoPrevVy = b.vy;
+                }
             });
             resolveBallCollisions();
+            // Lighter-mass impulse boost for "el chico" (smaller red ball shoots off faster on impact)
+            if (chicoBall) {
+                const dvx = chicoBall.vx - chicoPrevVx;
+                const dvy = chicoBall.vy - chicoPrevVy;
+                if (Math.hypot(dvx, dvy) > 0.01) {
+                    chicoBall.vx = chicoPrevVx + dvx * 1.28;
+                    chicoBall.vy = chicoPrevVy + dvy * 1.28;
+                }
+            }
             checkPinCollisions();
         }
 
@@ -1420,7 +1614,7 @@ function renderPlayersList() {
     list.innerHTML = STATE.opponents.map((p, idx) => `
         <div class="player-skill-row">
             <span class="player-skill-name">${p.name}</span>
-            <input type="range" min="10" max="100" step="5" value="${p.skill}"
+            <input type="range" min="10" max="100" step="1" value="${p.skill}"
                 oninput="updatePlayerSkill(${idx}, this.value)">
             <span class="player-skill-val" id="skill-val-${idx}">${p.skill}%</span>
         </div>

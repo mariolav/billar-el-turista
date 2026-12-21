@@ -238,7 +238,7 @@
         }
 
         function announceTurn(turn) {
-            if (!voiceEnabled || !audioUnlocked || !('speechSynthesis' in window)) {
+            if (matchWinnerShown || !voiceEnabled || !audioUnlocked || !('speechSynthesis' in window)) {
                 setVoiceBusy(false);
                 return;
             }
@@ -260,6 +260,7 @@
         }
 
         function announcePointsAndTurn(pointsText, nextTurn) {
+            if (matchWinnerShown) { setVoiceBusy(false); return; }
             if (pendingTurnTimer) {
                 clearTimeout(pendingTurnTimer);
                 pendingTurnTimer = null;
@@ -283,7 +284,7 @@
         }
 
         function checkAndAnnounceTurnChange() {
-            if (STATE.isInstantReplay || STATE.trickDemoRunning) return;
+            if (matchWinnerShown || STATE.isInstantReplay || STATE.trickDemoRunning) return;
             if (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin') {
                 const pScore = (STATE.scores && STATE.scores.player) || 0;
                 const aScore = (STATE.scores && STATE.scores.ai) || 0;
@@ -468,7 +469,8 @@
         if (typeof window.finishTurn === 'function' && !window.finishTurn._voiceWrapped) {
             const origFinishTurn = window.finishTurn;
             window.finishTurn = function () {
-                if (arrimeActive) {
+                if (arrimeActive && !STATE.trickDemoRunning &&
+                    (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin')) {
                     STATE.shotInProgress = false;
                     evaluateArrimeResult();
                     return;
@@ -564,7 +566,7 @@
                     checkMatchWinner();
                 }
 
-                checkAndAnnounceTurnChange();
+                if (!matchWinnerShown) checkAndAnnounceTurnChange();
                 return res;
             };
             window.finishTurn._voiceWrapped = true;
@@ -606,7 +608,8 @@
                 const args = arguments;
 
                 // If in Arrime (lag) mode, player shoots and AI simultaneously shoots its lag shot
-                if (arrimeActive && STATE.currentTurn === 'player') {
+                if (arrimeActive && STATE.currentTurn === 'player' && !STATE.trickDemoRunning &&
+                    (STATE.gameMode === 'carambola' || STATE.gameMode === 'casin')) {
                     const res = origExecuteShotForce.apply(this, args);
                     launchAIArrimeShot();
                     return res;
@@ -696,6 +699,65 @@
                 setVoiceBusy(false);
             }
         });
+
+        // =========================================================
+        // 10. CUE ELEVATION (MASSÉ) CONTROL + Q/E SHORTCUTS
+        // =========================================================
+        STATE.cueElevation = 0;
+
+        const elevBox = document.createElement('div');
+        elevBox.id = 'bt-elev-box';
+        elevBox.style.cssText = 'margin-top:10px;padding:8px;background:rgba(16,8,4,0.72);border:1px solid rgba(201,161,74,0.45);border-radius:8px;text-align:center;color:#f3e6cc;font-family:Inter,system-ui,sans-serif;font-size:11px;';
+        elevBox.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <span style="font-weight:800;color:#f5d27a;">📐 Elevación</span>
+                <span id="bt-elev-val" style="font-weight:800;color:#7dff9b;">0°</span>
+            </div>
+            <input type="range" id="bt-elev-slider" min="0" max="80" step="5" value="0" style="width:100%;accent-color:#d4af37;cursor:pointer;">
+            <div style="font-size:10px;color:#b8a386;margin-top:2px;">Massé: subí + efecto Izq/Der (Q/E)</div>
+        `;
+
+        const spinLabelEl = document.getElementById('spinLabel');
+        if (spinLabelEl && spinLabelEl.parentNode) {
+            spinLabelEl.parentNode.appendChild(elevBox);
+        } else {
+            elevBox.style.cssText += 'position:fixed;left:12px;bottom:86px;width:132px;z-index:950;';
+            document.body.appendChild(elevBox);
+        }
+
+        const elevSlider = document.getElementById('bt-elev-slider');
+        const elevVal = document.getElementById('bt-elev-val');
+
+        function syncElevationUI() {
+            const v = Math.max(0, Math.min(80, Math.round(STATE.cueElevation || 0)));
+            STATE.cueElevation = v;
+            if (elevSlider) elevSlider.value = v;
+            if (elevVal) {
+                elevVal.textContent = v + '°';
+                elevVal.style.color = v >= 55 ? '#ff8585' : (v > 0 ? '#f5d27a' : '#7dff9b');
+            }
+        }
+        window.syncElevationUI = syncElevationUI;
+
+        if (elevSlider) {
+            elevSlider.addEventListener('input', () => {
+                STATE.cueElevation = parseInt(elevSlider.value, 10) || 0;
+                syncElevationUI();
+            });
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+            if (STATE.currentTurn !== 'player' || STATE.shotInProgress || STATE.isPaused) return;
+            if (e.key === 'e' || e.key === 'E') {
+                STATE.cueElevation = Math.min(80, (STATE.cueElevation || 0) + 10);
+                syncElevationUI();
+            } else if (e.key === 'q' || e.key === 'Q') {
+                STATE.cueElevation = Math.max(0, (STATE.cueElevation || 0) - 10);
+                syncElevationUI();
+            }
+        });
+
         if (vcrGroup) {
             vcrGroup.appendChild(voiceBtn);
         } else {
@@ -726,7 +788,9 @@
             pendingAIShot = null;
             setVoiceBusy(false);
             matchWinnerShown = false;
+            arrimeActive = false;
             winnerOverlay.style.display = 'none';
+            if (typeof arrimeOverlay !== 'undefined') arrimeOverlay.style.display = 'none';
             STATE.isPaused = false;
             STATE.trickDemoRunning = false;
             STATE.isInstantReplay = false;
@@ -750,7 +814,10 @@
             const b = e.target && e.target.closest ? e.target.closest('button') : null;
             if (!b) return;
             const txt = (b.textContent || '').trim().toLowerCase();
-            if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt === 'clases') {
+            if (txt.includes('trucos')) {
+                arrimeActive = false;
+                if (typeof arrimeOverlay !== 'undefined') arrimeOverlay.style.display = 'none';
+            } else if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt === 'clases') {
                 forceUnlockCueState();
                 setTimeout(forceUnlockCueState, 80);
             }
@@ -1068,12 +1135,19 @@
         // 8. START GATE OVERLAY (BLOCKS PLAY UNTIL FULLSCREEN & RESIZE ARE COMPLETE) + TOGGLE (⛶)
         let playLocked = !document.fullscreenElement;
 
-        // Block keyboard/mouse play actions while start gate is up
+        // Block keyboard/mouse play actions while start gate or winner screen is up
         function blockWhileLocked(e) {
-            if (!playLocked) return;
-            if (e.target && e.target.closest && e.target.closest('#bt-start-gate')) return;
-            e.preventDefault();
-            e.stopImmediatePropagation();
+            if (playLocked) {
+                if (e.target && e.target.closest && e.target.closest('#bt-start-gate')) return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+            }
+            if (matchWinnerShown) {
+                if (e.target && e.target.closest && e.target.closest('#bt-winner-overlay')) return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
         }
         window.addEventListener('mousedown', blockWhileLocked, true);
         window.addEventListener('mouseup', blockWhileLocked, true);
