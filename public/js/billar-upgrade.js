@@ -568,7 +568,11 @@
             winnerOverlay.style.display = 'none';
             matchWinnerShown = false;
             STATE.isPaused = false;
-            startNewMatchBySetting();
+            if (STATE.gameMode === 'pool' || STATE.gameMode === 'pool9') {
+                if (typeof resetTable === 'function') resetTable();
+            } else {
+                startNewMatchBySetting();
+            }
         });
         document.getElementById('bt-winner-arrime').addEventListener('click', () => { startArrime(); });
 
@@ -584,12 +588,15 @@
 
         function checkMatchWinner() {
             if (matchWinnerShown) return;
+            const isPoolGame = STATE.gameMode === 'pool' || STATE.gameMode === 'pool9';
             const target = TARGET_SCORES[STATE.gameMode];
-            if (!target || !STATE.scores) return;
+            if (!isPoolGame && (!target || !STATE.scores)) return;
 
-            const pScore = STATE.scores.player || 0;
-            const aScore = STATE.scores.ai || 0;
-            if (pScore >= target || aScore >= target) {
+            const pScore = (STATE.scores && STATE.scores.player) || 0;
+            const aScore = (STATE.scores && STATE.scores.ai) || 0;
+            const wonByPool = isPoolGame && !!STATE.poolGameOver && !!STATE.poolWinner;
+            const wonByScore = !isPoolGame && (pScore >= target || aScore >= target);
+            if (wonByPool || wonByScore) {
                 matchWinnerShown = true;
                 pendingAIShot = null;
                 if (pendingTurnTimer) {
@@ -606,7 +613,7 @@
                     STATE.balls.forEach(b => { b.vx = 0; b.vy = 0; });
                 }
 
-                const winnerTurn = pScore >= target ? 'player' : 'ai';
+                const winnerTurn = wonByPool ? (STATE.poolWinner === 'player' ? 'player' : 'ai') : (pScore >= target ? 'player' : 'ai');
                 const winnerName = getActiveSpeakerName(winnerTurn);
 
                 // Auto-adjust player skill % on match completion
@@ -645,7 +652,11 @@
                 if (winnerTurn === 'player') {
                     if (isPurseMatch) {
                         const margin = pScore - aScore;
-                        const isBigWin = (STATE.gameMode === 'casin' && margin >= 15) || (STATE.gameMode === 'carambola' && margin >= 5);
+                        const isBigWin =
+                            (STATE.gameMode === 'casin' && margin >= 15) ||
+                            (STATE.gameMode === 'carambola' && margin >= 5) ||
+                            (STATE.gameMode === 'pool' && aScore <= 2) ||
+                            (STATE.gameMode === 'pool9' && aScore <= 1);
                         const prize = isBigWin ? 25.00 : 15.00;
                         if (typeof window.addBarPesos === 'function') window.addBarPesos(prize);
                         prizeNote = isBigWin
@@ -669,8 +680,10 @@
 
                 document.getElementById('bt-winner-title').textContent = `🏆 ¡Ganó ${winnerName}!`;
                 document.getElementById('bt-winner-sub').style.whiteSpace = 'pre-line';
-                document.getElementById('bt-winner-sub').textContent =
-                    `Partida a ${target} puntos — ${getActiveSpeakerName('player')}: ${pScore} | ${getActiveSpeakerName('ai')}: ${aScore}${skillNote}${prizeNote}`;
+                const matchDesc = wonByPool
+                    ? `Pool ${STATE.gameMode === 'pool9' ? 'Bola 9' : 'Bola 8'} — ${getActiveSpeakerName('player')}: ${pScore} | ${getActiveSpeakerName('ai')}: ${aScore}`
+                    : `Partida a ${target} puntos — ${getActiveSpeakerName('player')}: ${pScore} | ${getActiveSpeakerName('ai')}: ${aScore}`;
+                document.getElementById('bt-winner-sub').textContent = `${matchDesc}${skillNote}${prizeNote}`;
                 winnerOverlay.style.display = 'flex';
                 playClipSequence([winnerTurn === 'player' ? 'ganaste_partida' : 'gano_partida_rival'], `Partida terminada. Ganó ${winnerName}.`);
             }
@@ -774,6 +787,8 @@
                         score: `${getActiveSpeakerName('player')} ${postP} - ${postA} ${getActiveSpeakerName('ai')}`
                     });
 
+                    checkMatchWinner();
+                } else if (!STATE.isInstantReplay && !STATE.trickDemoRunning && (mode === 'pool' || mode === 'pool9') && STATE.poolGameOver) {
                     checkMatchWinner();
                 }
 
@@ -4489,6 +4504,22 @@
         function saveTvFavorites() {
             try { localStorage.setItem(TV_FAVS_KEY, JSON.stringify(tvFavorites)); } catch (e) {}
         }
+        const TV_BLOCKED_KEY = 'bt_tv_blocked';
+        let tvBlockedUrls = new Set();
+        try {
+            const savedBlk = JSON.parse(localStorage.getItem(TV_BLOCKED_KEY) || '[]');
+            if (Array.isArray(savedBlk)) tvBlockedUrls = new Set(savedBlk);
+        } catch (e) {}
+        function saveTvBlocked() {
+            try { localStorage.setItem(TV_BLOCKED_KEY, JSON.stringify(Array.from(tvBlockedUrls))); } catch (e) {}
+        }
+        function markTvChannelBlocked(url, chName) {
+            if (!url) return;
+            tvBlockedUrls.add(url);
+            saveTvBlocked();
+            if (tvStatusMsg) tvStatusMsg.textContent = `🚫 Ocultado (bloqueado/offline): ${chName}`;
+            renderTvChannelDropdown();
+        }
         let tvOn = false;
         let tvChannels = [];
         let tvSelectedUrl = localStorage.getItem('bt_tv_channel') || '';
@@ -4677,6 +4708,7 @@
                     <div style="display:flex;align-items:center;gap:4px;">
                         <button type="button" id="bt-tv-power-btn">📺 TV OFF</button>
                         <button type="button" id="bt-tv-fav-btn" title="Agregar o quitar de Favoritos">☆</button>
+                        <button type="button" id="bt-tv-unblock-btn" title="Restaurar canales ocultos/bloqueados" style="display:none;padding:2px 5px;font-size:10px;line-height:1;border-radius:4px;border:1px solid rgba(201,161,74,0.45);background:#2b170b;color:#c8b596;cursor:pointer;">↺</button>
                     </div>
                     <div style="display:flex;align-items:center;gap:3px;">
                         <span style="font-size:8px;color:#f5d27a;">🔊</span>
@@ -4695,6 +4727,7 @@
         const tvScreenBtn = document.getElementById('bt-tv-screen-btn');
         const tvVolSlider = document.getElementById('bt-tv-vol-slider');
         const tvFavBtn = document.getElementById('bt-tv-fav-btn');
+        const tvUnblockBtn = document.getElementById('bt-tv-unblock-btn');
         const tvChanSel = document.getElementById('bt-tv-channel-select');
         const tvStatusMsg = document.getElementById('bt-tv-status-msg');
         let tvGroupedByFeed = [];
@@ -4710,30 +4743,38 @@
         function renderTvChannelDropdown() {
             if (!tvChanSel) return;
             const parts = [];
-            if (tvFavorites.length) {
-                const favOpts = tvFavorites
+            const visibleFavs = tvFavorites.filter(f => !tvBlockedUrls.has(f.url));
+            if (visibleFavs.length) {
+                const favOpts = visibleFavs
                     .map(f => `<option value="${f.url.replace(/"/g, '&quot;')}">⭐ ${f.name}</option>`)
                     .join('');
-                parts.push(`<optgroup label="⭐ Favoritos (${tvFavorites.length})">${favOpts}</optgroup>`);
+                parts.push(`<optgroup label="⭐ Favoritos (${visibleFavs.length})">${favOpts}</optgroup>`);
             }
+            const visibleAllUrls = [...visibleFavs.map(f => f.url)];
             for (const g of tvGroupedByFeed) {
-                if (!g.items.length) continue;
-                const opts = g.items
+                const visibleItems = g.items.filter(c => !tvBlockedUrls.has(c.url));
+                if (!visibleItems.length) continue;
+                visibleItems.forEach(c => visibleAllUrls.push(c.url));
+                const opts = visibleItems
                     .map(c => `<option value="${c.url.replace(/"/g, '&quot;')}">${c.name}</option>`)
                     .join('');
-                parts.push(`<optgroup label="${g.label} (${g.items.length})">${opts}</optgroup>`);
+                parts.push(`<optgroup label="${g.label} (${visibleItems.length})">${opts}</optgroup>`);
             }
             if (parts.length) {
                 tvChanSel.innerHTML = parts.join('');
-                const allUrls = [...tvFavorites.map(f => f.url), ...tvChannels.map(c => c.url)];
-                if (tvSelectedUrl && allUrls.includes(tvSelectedUrl)) {
+                if (tvSelectedUrl && visibleAllUrls.includes(tvSelectedUrl)) {
                     tvChanSel.value = tvSelectedUrl;
                 } else {
-                    tvSelectedUrl = allUrls[0] || '';
+                    tvSelectedUrl = visibleAllUrls[0] || '';
                     tvChanSel.value = tvSelectedUrl;
                 }
             } else {
                 tvChanSel.innerHTML = '<option value="">Sin canales disponibles</option>';
+            }
+            if (tvUnblockBtn) {
+                const blkCount = tvBlockedUrls.size;
+                tvUnblockBtn.style.display = (tvOn && blkCount > 0) ? 'inline-block' : 'none';
+                tvUnblockBtn.title = `Restaurar ${blkCount} canal(es) ocultos por bloqueo/offline`;
             }
             refreshTvFavBtn();
         }
@@ -4786,8 +4827,13 @@
                                 pendingName = '';
                                 continue;
                             }
+                            const cleanName = pendingName || ('Canal ' + (groupItems.length + 1));
+                            if (/\[\s*(geo-blocked|not 24\/7)\s*\]/i.test(cleanName)) {
+                                pendingName = '';
+                                continue;
+                            }
                             const item = {
-                                name: pendingName || ('Canal ' + (groupItems.length + 1)),
+                                name: cleanName,
                                 url: line,
                                 country: feed.code
                             };
@@ -4842,8 +4888,8 @@
                         tvVideo.play().catch(() => {});
                     });
                     tvHls.on(HlsLib.Events.ERROR, (ev, data) => {
-                        if (data && data.fatal && tvStatusMsg) {
-                            tvStatusMsg.textContent = `⚠️ Sin señal (${chName})`;
+                        if (data && data.fatal && tvOn) {
+                            markTvChannelBlocked(url, chName);
                         }
                     });
                     return;
@@ -4852,12 +4898,12 @@
 
             tvVideo.src = url;
             tvVideo.onerror = () => {
-                if (tvOn && tvStatusMsg) tvStatusMsg.textContent = `⚠️ Sin señal (${chName})`;
+                if (tvOn) markTvChannelBlocked(url, chName);
             };
             tvVideo.play().then(() => {
                 if (tvOn && tvStatusMsg) tvStatusMsg.textContent = `▶ ${chName}`;
             }).catch(() => {
-                if (tvOn && tvStatusMsg) tvStatusMsg.textContent = `⚠️ Canal bloqueado/offline`;
+                if (tvOn) markTvChannelBlocked(url, chName);
             });
         }
 
@@ -4900,6 +4946,16 @@
                 tvVol = parseFloat(tvVolSlider.value) || 0;
                 localStorage.setItem('bt_tv_vol', String(tvVol));
                 if (tvVideo) tvVideo.volume = Math.max(0, Math.min(0.45, tvVol * 0.45));
+            });
+        }
+
+        if (tvUnblockBtn) {
+            tvUnblockBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                tvBlockedUrls.clear();
+                saveTvBlocked();
+                renderTvChannelDropdown();
+                if (tvStatusMsg) tvStatusMsg.textContent = '↺ Canales ocultos restaurados';
             });
         }
 
