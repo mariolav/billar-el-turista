@@ -3972,7 +3972,13 @@
 
         function applySpicaHumGain() {
             if (spicaBedGain && barAudioCtx) {
-                spicaBedGain.gain.setTargetAtTime(spicaHumLevel * 0.025, barAudioCtx.currentTime, 0.05);
+                spicaBedGain.gain.setTargetAtTime(spicaHumLevel * 0.015, barAudioCtx.currentTime, 0.05);
+            }
+            if (activeAmbientAudio && activeAmbientAudio._isSpicaClip) {
+                activeAmbientAudio.volume = Math.max(0, Math.min(0.14, spicaHumLevel * 0.14));
+            }
+            if (spicaHumLevel <= 0.01 && 'speechSynthesis' in window) {
+                try { window.speechSynthesis.cancel(); } catch (e) {}
             }
         }
 
@@ -4004,7 +4010,7 @@
             bpf.Q.value = 3.0;
 
             const g = ac.createGain();
-            g.gain.setValueAtTime(0.08, now);
+            g.gain.setValueAtTime(Math.max(0.005, spicaHumLevel * 0.04), now);
             g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
             src.connect(bpf);
@@ -4040,7 +4046,7 @@
             bpf.Q.value = 1.8;
 
             const g = ac.createGain();
-            g.gain.value = spicaHumLevel * 0.025;
+            g.gain.value = spicaHumLevel * 0.015;
 
             src.connect(bpf);
             bpf.connect(g);
@@ -4153,7 +4159,8 @@
                 const u = new SpeechSynthesisUtterance(cleaned);
                 u.lang = v ? v.lang : 'es-UY';
                 if (v) u.voice = v;
-                u.volume = Math.max(0.05, Math.min(0.15, 0.05 + spicaHumLevel * 0.10));
+                if (spicaHumLevel <= 0.01) return;
+                u.volume = Math.max(0.01, Math.min(0.14, spicaHumLevel * 0.14));
                 u.rate = 1.02;
                 u.pitch = v ? 1.18 : 1.24;
                 window.speechSynthesis.speak(u);
@@ -4194,10 +4201,12 @@
             }
 
             // VOZ mode: faint male Uruguayan fútbol MP3 clips (never the woman's voice)
+            if (spicaHumLevel <= 0.01) return;
             const clip = SPICA_MALE_CLIPS[spicaRssIndex % SPICA_MALE_CLIPS.length];
             spicaRssIndex++;
-            const vol = Math.max(0.02, Math.min(0.10, 0.02 + spicaHumLevel * 0.08));
+            const vol = Math.max(0.01, Math.min(0.14, spicaHumLevel * 0.14));
             playAmbientClip(clip, vol, null, null);
+            if (activeAmbientAudio) activeAmbientAudio._isSpicaClip = true;
         }
 
         function scheduleNextSpicaSnippet(initialDelayMs) {
