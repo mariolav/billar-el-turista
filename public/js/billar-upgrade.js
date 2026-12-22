@@ -3515,11 +3515,12 @@
         stakesSignStyle.textContent = `
             #bt-stakes-sign {
                 position: fixed !important;
-                top: 78px;
-                right: 16px !important;
-                left: auto !important;
+                top: 124px;
+                left: 50% !important;
+                right: auto !important;
+                transform: translateX(-50%);
                 width: auto !important;
-                max-width: 245px !important;
+                max-width: 260px !important;
                 box-sizing: border-box !important;
                 z-index: 952;
                 cursor: pointer;
@@ -3531,7 +3532,7 @@
                 transition: transform 0.12s ease, box-shadow 0.15s ease;
                 box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
             }
-            #bt-stakes-sign:hover { transform: scale(1.03); }
+            #bt-stakes-sign:hover { transform: translateX(-50%) scale(1.03); }
             #bt-stakes-sign.mode-purse {
                 background: linear-gradient(180deg, #3b2408 0%, #1c1003 100%);
                 border: 1.5px solid #f5d27a;
@@ -3563,10 +3564,16 @@
         document.body.appendChild(stakesSign);
 
         function positionStakesSign() {
+            const signEl = document.getElementById('bt-juegue-suave-sign');
+            if (signEl) {
+                const bottom = Math.ceil(signEl.getBoundingClientRect().bottom);
+                stakesSign.style.top = Math.max(118, bottom + 4) + 'px';
+                return;
+            }
             const header = document.querySelector('header');
             if (header) {
                 const bottom = Math.ceil(header.getBoundingClientRect().bottom);
-                stakesSign.style.top = Math.max(72, bottom + 6) + 'px';
+                stakesSign.style.top = Math.max(118, bottom + 48) + 'px';
             }
         }
         positionStakesSign();
@@ -4373,6 +4380,7 @@
             localStorage.setItem('bt_spica_on', spicaOn ? '1' : '0');
             refreshSpicaUI();
             if (spicaOn) {
+                if (typeof window.btTurnOffVintageTv === 'function') window.btTurnOffVintageTv();
                 playSpicaTuneClick();
                 startSpicaBed();
                 playSpicaFootballSnippet(true);
@@ -4427,7 +4435,386 @@
                 }
             });
         }
+        window.btTurnOffSpica = function () {
+            if (!spicaOn) return;
+            spicaOn = false;
+            localStorage.setItem('bt_spica_on', '0');
+            stopSpicaBed();
+            refreshSpicaUI();
+        };
         refreshSpicaUI();
+
+
+        // =========================================================
+        // 16.5 VINTAGE BAR CRT TV (RIGHT SIDE) — URUGUAY M3U IPTV
+        //      - Loads https://iptv-org.github.io/iptv/countries/uy.m3u
+        //      - Lazy-loads hls.js for .m3u8 playback in Chrome/Edge
+        //      - Mutually exclusive with Radio Spica (TV ON <-> Spica OFF)
+        // =========================================================
+        const TV_M3U_URL = 'https://iptv-org.github.io/iptv/countries/uy.m3u';
+        let tvOn = false;
+        let tvChannels = [];
+        let tvSelectedUrl = localStorage.getItem('bt_tv_channel') || '';
+        let tvVol = parseFloat(localStorage.getItem('bt_tv_vol'));
+        if (isNaN(tvVol) || tvVol < 0 || tvVol > 1) tvVol = 0.25;
+        let tvHls = null;
+
+        const tvStyle = document.createElement('style');
+        tvStyle.textContent = `
+            #bt-tv-wrap {
+                position: fixed !important;
+                top: 76px;
+                right: 14px !important;
+                left: auto !important;
+                width: 178px !important;
+                z-index: 952;
+                display: flex !important;
+                flex-direction: column;
+                align-items: flex-end;
+                gap: 3px;
+                user-select: none;
+                font-family: Inter, system-ui, sans-serif;
+            }
+            .bt-tv-antennas {
+                width: 72px;
+                height: 14px;
+                position: relative;
+                margin-right: 48px;
+                margin-bottom: -3px;
+                pointer-events: none;
+            }
+            .bt-tv-ant {
+                position: absolute;
+                bottom: 0;
+                width: 2px;
+                height: 18px;
+                background: linear-gradient(180deg, #e0e0e0 0%, #7d7d7d 100%);
+                border-radius: 2px;
+            }
+            .bt-tv-ant.left { left: 28px; transform: rotate(-32deg); transform-origin: bottom center; }
+            .bt-tv-ant.right { right: 28px; transform: rotate(32deg); transform-origin: bottom center; }
+            #bt-tv-cabinet {
+                width: 174px;
+                box-sizing: border-box;
+                padding: 7px 7px 6px 7px;
+                border-radius: 10px;
+                background: linear-gradient(160deg, #5e3419 0%, #3b1e0c 55%, #231005 100%);
+                border: 2px solid #8c5a2b;
+                box-shadow: inset 0 1px 2px rgba(255, 215, 165, 0.25), 0 6px 18px rgba(0, 0, 0, 0.78);
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+            .bt-tv-screen-bezel {
+                position: relative;
+                width: 100%;
+                height: 98px;
+                border-radius: 10px / 12px;
+                background: #0c0e0d;
+                border: 2px solid #1e1610;
+                box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.95);
+                overflow: hidden;
+                cursor: pointer;
+            }
+            #bt-tv-video {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                display: none;
+                background: #000;
+            }
+            .bt-tv-screen-off {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                background: radial-gradient(circle at 35% 30%, #262c29 0%, #101312 65%, #060807 100%);
+                color: #9ba8a0;
+                font-size: 10px;
+                font-weight: 800;
+                letter-spacing: 0.6px;
+                text-align: center;
+                padding: 6px;
+            }
+            .bt-tv-crt-scan {
+                position: absolute;
+                inset: 0;
+                pointer-events: none;
+                background: repeating-linear-gradient(
+                    0deg,
+                    rgba(0, 0, 0, 0.14) 0px,
+                    rgba(0, 0, 0, 0.14) 1px,
+                    transparent 1px,
+                    transparent 3px
+                );
+            }
+            .bt-tv-controls {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 4px;
+            }
+            #bt-tv-power-btn {
+                padding: 2px 7px;
+                font-size: 9px;
+                font-weight: 800;
+                border-radius: 4px;
+                border: 1px solid rgba(201, 161, 74, 0.6);
+                background: #2b170b;
+                color: #c8b596;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            #bt-tv-wrap.tv-on #bt-tv-power-btn {
+                color: #7dff9b;
+                border-color: #7dff9b;
+                background: #143622;
+            }
+            #bt-tv-vol-slider {
+                width: 62px !important;
+                height: 8px;
+                accent-color: #f5d27a;
+                cursor: pointer;
+                margin: 0;
+            }
+            #bt-tv-channel-select {
+                display: none;
+                width: 100%;
+                padding: 2px 4px;
+                font-size: 9.5px;
+                font-weight: 700;
+                background: rgba(14, 7, 3, 0.94);
+                color: #f5d27a;
+                border: 1px solid rgba(201, 161, 74, 0.55);
+                border-radius: 4px;
+                cursor: pointer;
+                outline: none;
+            }
+            #bt-tv-wrap.tv-on #bt-tv-channel-select { display: block; }
+            #bt-tv-status-msg {
+                display: none;
+                font-size: 8.5px;
+                color: #d7c099;
+                text-align: center;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            #bt-tv-wrap.tv-on #bt-tv-status-msg { display: block; }
+        `;
+        document.head.appendChild(tvStyle);
+
+        const tvWrap = document.createElement('div');
+        tvWrap.id = 'bt-tv-wrap';
+        tvWrap.innerHTML = `
+            <div class="bt-tv-antennas">
+                <div class="bt-tv-ant left"></div>
+                <div class="bt-tv-ant right"></div>
+            </div>
+            <div id="bt-tv-cabinet">
+                <div class="bt-tv-screen-bezel" id="bt-tv-screen-btn" title="TV del Bar — Clic para prender / apagar">
+                    <video id="bt-tv-video" playsinline autoplay></video>
+                    <div class="bt-tv-screen-off" id="bt-tv-off-label">📺 TV OFF<span style="font-size:8px;font-weight:500;margin-top:2px;opacity:0.75;">Uruguay IPTV</span></div>
+                    <div class="bt-tv-crt-scan"></div>
+                </div>
+                <div class="bt-tv-controls">
+                    <button type="button" id="bt-tv-power-btn">📺 TV OFF</button>
+                    <div style="display:flex;align-items:center;gap:3px;">
+                        <span style="font-size:8px;color:#f5d27a;">🔊</span>
+                        <input type="range" id="bt-tv-vol-slider" min="0" max="1" step="0.05" value="${tvVol}">
+                    </div>
+                </div>
+                <select id="bt-tv-channel-select" title="Elegir canal de Uruguay (M3U)"></select>
+                <div id="bt-tv-status-msg">Listo</div>
+            </div>
+        `;
+        document.body.appendChild(tvWrap);
+
+        const tvVideo = document.getElementById('bt-tv-video');
+        const tvOffLabel = document.getElementById('bt-tv-off-label');
+        const tvPowerBtn = document.getElementById('bt-tv-power-btn');
+        const tvScreenBtn = document.getElementById('bt-tv-screen-btn');
+        const tvVolSlider = document.getElementById('bt-tv-vol-slider');
+        const tvChanSel = document.getElementById('bt-tv-channel-select');
+        const tvStatusMsg = document.getElementById('bt-tv-status-msg');
+
+        function positionVintageTv() {
+            const header = document.querySelector('header');
+            if (header) {
+                const bottom = Math.ceil(header.getBoundingClientRect().bottom);
+                tvWrap.style.top = Math.max(70, bottom + 4) + 'px';
+            }
+        }
+        positionVintageTv();
+        setTimeout(positionVintageTv, 250);
+        window.addEventListener('resize', positionVintageTv);
+        document.addEventListener('fullscreenchange', () => setTimeout(positionVintageTv, 120));
+
+        function ensureHlsLib() {
+            if (window.Hls) return Promise.resolve(window.Hls);
+            return new Promise((resolve) => {
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
+                s.onload = () => resolve(window.Hls || null);
+                s.onerror = () => resolve(null);
+                document.head.appendChild(s);
+            });
+        }
+
+        async function loadUruguayM3uChannels() {
+            if (tvChannels.length) return tvChannels;
+            if (tvStatusMsg) tvStatusMsg.textContent = 'Cargando lista UY...';
+            try {
+                const resp = await fetch(TV_M3U_URL, { cache: 'no-store' });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const text = await resp.text();
+                const lines = text.split(/\r?\n/);
+                const parsed = [];
+                let pendingName = '';
+                for (const raw of lines) {
+                    const line = raw.trim();
+                    if (!line) continue;
+                    if (line.startsWith('#EXTINF')) {
+                        const commaIdx = line.lastIndexOf(',');
+                        pendingName = commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : 'Canal UY';
+                    } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
+                        // Prefer HTTPS streams on HTTPS pages to avoid mixed-content blocking
+                        if (window.location.protocol === 'https:' && line.startsWith('http://')) {
+                            pendingName = '';
+                            continue;
+                        }
+                        parsed.push({ name: pendingName || ('Canal ' + (parsed.length + 1)), url: line });
+                        pendingName = '';
+                    }
+                }
+                tvChannels = parsed;
+                if (tvChanSel) {
+                    if (tvChannels.length) {
+                        tvChanSel.innerHTML = tvChannels.map(c => `<option value="${c.url.replace(/"/g, '&quot;')}">${c.name}</option>`).join('');
+                        if (tvSelectedUrl && tvChannels.some(c => c.url === tvSelectedUrl)) {
+                            tvChanSel.value = tvSelectedUrl;
+                        } else {
+                            tvSelectedUrl = tvChannels[0].url;
+                            tvChanSel.value = tvSelectedUrl;
+                        }
+                    } else {
+                        tvChanSel.innerHTML = '<option value="">Sin canales HTTPS</option>';
+                    }
+                }
+                return tvChannels;
+            } catch (e) {
+                if (tvStatusMsg) tvStatusMsg.textContent = 'Error cargando M3U';
+                return [];
+            }
+        }
+
+        function stopTvStream() {
+            if (tvHls) {
+                try { tvHls.destroy(); } catch (e) {}
+                tvHls = null;
+            }
+            if (tvVideo) {
+                try { tvVideo.pause(); tvVideo.removeAttribute('src'); tvVideo.load(); } catch (e) {}
+                tvVideo.style.display = 'none';
+            }
+            if (tvOffLabel) tvOffLabel.style.display = 'flex';
+        }
+
+        async function playTvChannel(url) {
+            if (!tvOn || !url || !tvVideo) return;
+            stopTvStream();
+            const ch = tvChannels.find(c => c.url === url);
+            const chName = ch ? ch.name : 'Canal UY';
+            if (tvStatusMsg) tvStatusMsg.textContent = `Sintonizando ${chName}...`;
+            tvVideo.volume = Math.max(0, Math.min(0.45, tvVol * 0.45));
+            tvVideo.style.display = 'block';
+            if (tvOffLabel) tvOffLabel.style.display = 'none';
+
+            if (/\.m3u8(\?|$)/i.test(url) && !tvVideo.canPlayType('application/vnd.apple.mpegurl')) {
+                const HlsLib = await ensureHlsLib();
+                if (!tvOn) return;
+                if (HlsLib && HlsLib.isSupported()) {
+                    tvHls = new HlsLib({ maxBufferLength: 10, maxMaxBufferLength: 20 });
+                    tvHls.loadSource(url);
+                    tvHls.attachMedia(tvVideo);
+                    tvHls.on(HlsLib.Events.MANIFEST_PARSED, () => {
+                        if (tvStatusMsg) tvStatusMsg.textContent = `▶ ${chName}`;
+                        tvVideo.play().catch(() => {});
+                    });
+                    tvHls.on(HlsLib.Events.ERROR, (ev, data) => {
+                        if (data && data.fatal && tvStatusMsg) {
+                            tvStatusMsg.textContent = `⚠️ Sin señal (${chName})`;
+                        }
+                    });
+                    return;
+                }
+            }
+
+            tvVideo.src = url;
+            tvVideo.onerror = () => {
+                if (tvOn && tvStatusMsg) tvStatusMsg.textContent = `⚠️ Sin señal (${chName})`;
+            };
+            tvVideo.play().then(() => {
+                if (tvOn && tvStatusMsg) tvStatusMsg.textContent = `▶ ${chName}`;
+            }).catch(() => {
+                if (tvOn && tvStatusMsg) tvStatusMsg.textContent = `⚠️ Canal bloqueado/offline`;
+            });
+        }
+
+        function refreshTvUI() {
+            tvWrap.classList.toggle('tv-on', tvOn);
+            if (tvPowerBtn) tvPowerBtn.textContent = tvOn ? '📺 TV ON' : '📺 TV OFF';
+        }
+
+        window.btTurnOffVintageTv = function () {
+            if (!tvOn) return;
+            tvOn = false;
+            stopTvStream();
+            refreshTvUI();
+        };
+
+        async function toggleVintageTv(e) {
+            if (e) e.stopPropagation();
+            tvOn = !tvOn;
+            refreshTvUI();
+            if (tvOn) {
+                // Mutual exclusion: turn Spica OFF when TV turns ON
+                if (typeof window.btTurnOffSpica === 'function') window.btTurnOffSpica();
+                const list = await loadUruguayM3uChannels();
+                if (tvOn && list.length) {
+                    const url = tvSelectedUrl || list[0].url;
+                    playTvChannel(url);
+                }
+            } else {
+                stopTvStream();
+            }
+        }
+
+        if (tvPowerBtn) tvPowerBtn.addEventListener('click', toggleVintageTv);
+        if (tvScreenBtn) tvScreenBtn.addEventListener('click', toggleVintageTv);
+
+        if (tvVolSlider) {
+            tvVolSlider.addEventListener('click', (e) => e.stopPropagation());
+            tvVolSlider.addEventListener('input', (e) => {
+                e.stopPropagation();
+                tvVol = parseFloat(tvVolSlider.value) || 0;
+                localStorage.setItem('bt_tv_vol', String(tvVol));
+                if (tvVideo) tvVideo.volume = Math.max(0, Math.min(0.45, tvVol * 0.45));
+            });
+        }
+
+        if (tvChanSel) {
+            tvChanSel.addEventListener('click', (e) => e.stopPropagation());
+            tvChanSel.addEventListener('change', (e) => {
+                e.stopPropagation();
+                tvSelectedUrl = tvChanSel.value;
+                localStorage.setItem('bt_tv_channel', tvSelectedUrl);
+                if (tvOn) playTvChannel(tvSelectedUrl);
+            });
+        }
+        refreshTvUI();
 
         // =========================================================
         // 17. CLASES MODE: CLEAR PASS / FAIL + CAPPED PESOS REWARDS
