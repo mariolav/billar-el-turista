@@ -3733,12 +3733,12 @@
                 top: 76px;
                 left: 14px !important;
                 right: auto !important;
-                width: 78px !important;
-                max-width: 78px !important;
+                width: auto !important;
+                max-width: 136px !important;
                 z-index: 952;
                 display: flex !important;
                 flex-direction: column;
-                align-items: center;
+                align-items: flex-start;
                 gap: 3px;
                 user-select: none;
                 font-family: Inter, system-ui, sans-serif;
@@ -3892,6 +3892,37 @@
                 cursor: pointer;
                 margin: 0;
             }
+            #bt-spica-rss-box {
+                display: none;
+                width: 128px;
+                box-sizing: border-box;
+                margin-top: 3px;
+                padding: 5px 6px;
+                border-radius: 6px;
+                background: rgba(18, 9, 4, 0.90);
+                border: 1px solid rgba(201, 161, 74, 0.55);
+                color: #f5e8ce;
+                font-size: 9.5px;
+                line-height: 1.28;
+                text-align: left;
+                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+                cursor: pointer;
+                word-break: break-word;
+            }
+            #bt-spica-rss-box .bt-rss-hdr {
+                font-size: 8px;
+                font-weight: 800;
+                letter-spacing: 0.4px;
+                color: #7dff9b;
+                margin-bottom: 2px;
+                text-transform: uppercase;
+            }
+            #bt-spica-rss-box.rss-err {
+                border-color: #ff6b6b;
+            }
+            #bt-spica-rss-box.rss-err .bt-rss-hdr {
+                color: #ff8585;
+            }
         `;
         document.head.appendChild(spicaStyle);
 
@@ -3915,6 +3946,10 @@
                 <span style="font-size:8px;color:#f5d27a;">🔊</span>
                 <input type="range" id="bt-spica-hum-slider" min="0" max="1" step="0.05" value="${spicaHumLevel}">
                 <button type="button" id="bt-spica-src-btn" title="Cambiar entre RSS en voz y Voz local" style="font-size:7.5px;font-weight:800;padding:1px 4px;border-radius:3px;border:1px solid #c9a14a;background:#2b170b;color:#f5d27a;cursor:pointer;">RSS</button>
+            </div>
+            <div id="bt-spica-rss-box" title="Clic para reintentar / actualizar RSS">
+                <div class="bt-rss-hdr" id="bt-spica-rss-hdr">📡 RSS</div>
+                <div id="bt-spica-rss-text">Esperando...</div>
             </div>
         `;
         document.body.appendChild(spicaWrap);
@@ -4046,28 +4081,49 @@
                 .trim();
         }
 
-        async function fetchUruguayanRssHeadlines() {
+        function setSpicaRssBox(headerText, bodyText, isError) {
+            const box = document.getElementById('bt-spica-rss-box');
+            const hdr = document.getElementById('bt-spica-rss-hdr');
+            const txt = document.getElementById('bt-spica-rss-text');
+            if (!box || !hdr || !txt) return;
+            box.classList.toggle('rss-err', !!isError);
+            hdr.textContent = headerText;
+            txt.textContent = bodyText;
+            box.style.display = (spicaOn && spicaSourceMode === 'rss') ? 'block' : 'none';
+        }
+
+        async function fetchUruguayanRssHeadlines(forceRefresh) {
             const now = Date.now();
-            if (spicaRssItems.length && (now - spicaRssFetchedAt) < 20 * 60 * 1000) {
+            if (!forceRefresh && spicaRssItems.length && (now - spicaRssFetchedAt) < 20 * 60 * 1000) {
                 return spicaRssItems;
             }
-            if (IS_FILE_PROTOCOL) return [];
+            if (IS_FILE_PROTOCOL) {
+                setSpicaRssBox('⚠️ RSS LOCAL', 'Abrí desde GitHub o Docker (file:// bloquea RSS).', true);
+                return [];
+            }
+            setSpicaRssBox('📡 RSS', 'Buscando titulares...', false);
             try {
-                const resp = await fetch('./audio/spica_rss.json', { cache: 'no-store' });
-                if (resp.ok) {
-                    const data = await resp.json();
-                    const list = Array.isArray(data && data.items)
-                        ? data.items.map(t => stripOutletPrefix(cleanRssText(t))).filter(Boolean)
-                        : [];
-                    if (list.length) {
-                        spicaRssItems = Array.from(new Set(list));
-                        spicaRssFetchedAt = now;
-                        spicaRssBackoffUntil = 0;
-                        return spicaRssItems;
-                    }
+                const resp = await fetch('./audio/spica_rss.json?t=' + now, { cache: 'no-store' });
+                if (!resp.ok) {
+                    setSpicaRssBox('⚠️ ERROR RSS', `No se encontró spica_rss.json (HTTP ${resp.status}).`, true);
+                    return [];
                 }
-            } catch (e) {}
-            return spicaRssItems;
+                const data = await resp.json();
+                const list = Array.isArray(data && data.items)
+                    ? data.items.map(t => stripOutletPrefix(cleanRssText(t))).filter(Boolean)
+                    : [];
+                if (list.length) {
+                    spicaRssItems = Array.from(new Set(list));
+                    spicaRssFetchedAt = now;
+                    spicaRssBackoffUntil = 0;
+                    return spicaRssItems;
+                }
+                setSpicaRssBox('⚠️ SIN RSS', 'spica_rss.json está vacío (0 titulares).', true);
+                return [];
+            } catch (e) {
+                setSpicaRssBox('⚠️ ERROR RSS', 'No se pudo leer spica_rss.json.', true);
+                return [];
+            }
         }
 
         function pickYoungFemaleRssVoice() {
@@ -4122,16 +4178,18 @@
             if (voiceAnnouncementBusy || STATE.isCharging) return;
 
             // Woman voice is ONLY for real RSS headlines when in RSS mode
-            if (spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) {
-                const items = await fetchUruguayanRssHeadlines();
+            if (spicaSourceMode === 'rss') {
+                const items = await fetchUruguayanRssHeadlines(false);
                 if (!spicaOn) return; // Re-check in case radio was turned OFF during fetch
                 if (items && items.length) {
-                    const line = items[spicaRssIndex % items.length];
+                    const idx = spicaRssIndex % items.length;
+                    const line = items[idx];
                     spicaRssIndex++;
+                    setSpicaRssBox(`📰 RSS ${idx + 1}/${items.length}`, line, false);
                     speakFaintRssLine(line);
                     return;
                 }
-                // If RSS has no headlines, do NOT repeat annoying TTS lines
+                // If RSS has no headlines, keep the error/status visible and stay quiet
                 return;
             }
 
@@ -4167,6 +4225,10 @@
                     ? ((spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) ? 'SPICA RSS' : 'SPICA VOZ')
                     : 'SPICA OFF';
             }
+            const rssBox = document.getElementById('bt-spica-rss-box');
+            if (rssBox) {
+                rssBox.style.display = (spicaOn && spicaSourceMode === 'rss') ? 'block' : 'none';
+            }
             refreshSpicaSrcBtn();
         }
 
@@ -4180,7 +4242,22 @@
             e.stopPropagation();
             spicaOn = !spicaOn;
             localStorage.setItem('bt_spica_on', spicaOn ? '1' : '0');
-            refreshSpicaUI();
+            const spicaRssBoxEl = document.getElementById('bt-spica-rss-box');
+        if (spicaRssBoxEl) {
+            spicaRssBoxEl.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                if (!spicaOn || spicaSourceMode !== 'rss') return;
+                const items = await fetchUruguayanRssHeadlines(true);
+                if (spicaOn && items && items.length) {
+                    const idx = spicaRssIndex % items.length;
+                    const line = items[idx];
+                    spicaRssIndex++;
+                    setSpicaRssBox(`📰 RSS ${idx + 1}/${items.length}`, line, false);
+                    speakFaintRssLine(line);
+                }
+            });
+        }
+        refreshSpicaUI();
             if (spicaOn) {
                 playSpicaTuneClick();
                 startSpicaBed();
