@@ -18,14 +18,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch Uruguay & Sports RSS headlines (Google News UY)
+      - name: Fetch 100% Uruguayan RSS headlines (National, Outlets & Sports)
         run: |
           python3 - <<'PY'
           import datetime, json, os, re, urllib.request, xml.etree.ElementTree as ET
 
           feeds = [
-              "https://news.google.com/rss?hl=es-419&gl=UY&ceid=UY:es-419",
-              "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=es-419&gl=UY&ceid=UY:es-419",
+              "https://news.google.com/rss/headlines/section/topic/NATION?hl=es-419&gl=UY&ceid=UY:es-419",
+              "https://news.google.com/rss/search?q=(site:montevideo.com.uy+OR+site:elpais.com.uy+OR+site:elobservador.com.uy+OR+site:subrayado.com.uy)+when:2d&hl=es-419&gl=UY&ceid=UY:es-419",
+              "https://news.google.com/rss/search?q=(site:futbol.com.uy+OR+Pe%C3%B1arol+OR+Nacional+OR+Uruguay+f%C3%BAtbol)+when:2d&hl=es-419&gl=UY&ceid=UY:es-419",
           ]
           buckets = []
           for url in feeds:
@@ -34,32 +35,42 @@ jobs:
                   req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; BarElTurista/1.0)"})
                   with urllib.request.urlopen(req, timeout=20) as r:
                       root = ET.fromstring(r.read())
-                  for el in root.findall(".//item/title"):
-                      txt = (el.text or "").strip()
+                  for item in root.findall(".//item"):
+                      title_el = item.find("title")
+                      src_el = item.find("source")
+                      txt = (title_el.text or "").strip() if title_el is not None else ""
+                      src = (src_el.text or "").strip() if src_el is not None else ""
+                      # Clean trailing " - Outlet" from Google News title
                       txt = re.sub(r"\s+[-–—|]\s+[^-–—|]{2,45}$", "", txt).strip()
-                      txt = re.sub(r"^(montevideo portal|el pa[ií]s(?:\s+uy)?|subrayado)\s*[:\-–—]\s*", "", txt, flags=re.I).strip()
-                      if txt and txt not in b:
-                          b.append(txt)
+                      if not txt:
+                          continue
+                      entry = f"{txt} — {src}" if src else txt
+                      if entry not in b:
+                          b.append(entry)
               except Exception as e:
                   print(f"Feed error ({url}): {e}")
               buckets.append(b)
 
-          # Interleave general Uruguay news and Uruguay sports evenly
+          # Interleave National, Uruguayan Outlets, and Sports evenly
           items = []
+          seen_titles = set()
           max_len = max((len(b) for b in buckets), default=0)
           for i in range(max_len):
               for b in buckets:
-                  if i < len(b) and b[i] not in items:
-                      items.append(b[i])
+                  if i < len(b):
+                      key = b[i].split(" — ")[0].lower()
+                      if key not in seen_titles:
+                          seen_titles.add(key)
+                          items.append(b[i])
 
           os.makedirs("public/audio", exist_ok=True)
           out = {
               "updated_at": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M UTC"),
-              "items": items[:24]
+              "items": items[:30]
           }
           with open("public/audio/spica_rss.json", "w", encoding="utf-8") as f:
               json.dump(out, f, ensure_ascii=False, indent=2)
-          print(f"Wrote {len(out['items'])} headlines")
+          print(f"Wrote {len(out['items'])} Uruguayan headlines")
           PY
 
       - name: Commit updated RSS JSON

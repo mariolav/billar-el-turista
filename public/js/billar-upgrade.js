@@ -2960,6 +2960,10 @@
                 if (onDone) onDone();
                 return;
             }
+            if (spicaLiveAudio) {
+                try { spicaLiveAudio.pause(); spicaLiveAudio.src = ''; } catch (e) {}
+                spicaLiveAudio = null;
+            }
             if (activeAmbientAudio) {
                 try { activeAmbientAudio.pause(); activeAmbientAudio.currentTime = 0; } catch (e) {}
                 activeAmbientAudio = null;
@@ -3712,6 +3716,20 @@
         let spicaRssFetchedAt = 0;
         let spicaRssBackoffUntil = 0;
         let spicaSourceMode = localStorage.getItem('bt_spica_source') || 'rss'; // 'rss' | 'voz'
+        let spicaStationId = localStorage.getItem('bt_spica_station') || 'carve';
+        let spicaLiveAudio = null;
+
+        const SPICA_STATIONS = [
+            { id: 'uruguay1050', name: '📻 Radio Uruguay 1050', url: 'https://radios.iwstreaming.uy/8036/stream' },
+            { id: 'clasica650',  name: '🎻 Radio Clásica 650',  url: 'https://radios.iwstreaming.uy/8032/stream' },
+            { id: 'sarandi690',  name: '📻 Radio Sarandí 690',  url: 'https://radiolatina.live:10977/sarandi' },
+            { id: 'carve',       name: '📻 Radio Carve 850',    url: 'https://icecast21.innovanexo.com:9000/radiocarve850.mp3' },
+            { id: 'sport890',    name: '⚽ Sport 890',          url: 'https://radiolatina.live:10976/sport' },
+            { id: 'montecarlo',  name: '📻 Monte Carlo CX20',   url: 'https://streamingcasazorrilla.innovanexo.com/montecarlo.mp3' },
+            { id: 'delsol',      name: '☀️ DelSol FM',          url: 'https://delsol-1.nty.uy/?type=http&nocache=2780&dbl=0' },
+            { id: 'oceano',      name: '🌊 Océano FM',          url: 'https://oceano-2.nty.uy/' },
+            { id: 'clips',       name: '🎙️ Clips Locales',      url: '' }
+        ];
 
         const IS_FILE_PROTOCOL = (window.location && window.location.protocol === 'file:');
         const SPICA_RSS_FEEDS = [
@@ -3922,6 +3940,20 @@
             #bt-spica-rss-box.rss-err .bt-rss-hdr {
                 color: #ff8585;
             }
+            #bt-spica-station-select {
+                display: none;
+                width: 148px;
+                margin-top: 2px;
+                padding: 2px 4px;
+                font-size: 9.5px;
+                font-weight: 700;
+                background: rgba(18, 9, 4, 0.92);
+                color: #f5d27a;
+                border: 1px solid rgba(201, 161, 74, 0.6);
+                border-radius: 5px;
+                cursor: pointer;
+                outline: none;
+            }
         `;
         document.head.appendChild(spicaStyle);
 
@@ -3946,6 +3978,7 @@
                 <input type="range" id="bt-spica-hum-slider" min="0" max="1" step="0.05" value="${spicaHumLevel}">
                 <button type="button" id="bt-spica-src-btn" title="Cambiar entre RSS en voz y Voz local" style="font-size:7.5px;font-weight:800;padding:1px 4px;border-radius:3px;border:1px solid #c9a14a;background:#2b170b;color:#f5d27a;cursor:pointer;">RSS</button>
             </div>
+            <select id="bt-spica-station-select" title="Elegir radio uruguaya en vivo"></select>
             <div id="bt-spica-rss-box" title="Clic para reintentar / actualizar RSS">
                 <div class="bt-rss-hdr" id="bt-spica-rss-hdr">📡 RSS</div>
                 <div id="bt-spica-rss-text">Esperando...</div>
@@ -3975,6 +4008,9 @@
             }
             if (activeAmbientAudio && activeAmbientAudio._isSpicaClip) {
                 activeAmbientAudio.volume = Math.max(0, Math.min(0.14, spicaHumLevel * 0.14));
+            }
+            if (spicaLiveAudio) {
+                spicaLiveAudio.volume = Math.max(0, Math.min(0.45, spicaHumLevel * 0.45));
             }
             if (spicaHumLevel <= 0.01 && 'speechSynthesis' in window) {
                 try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -4159,7 +4195,7 @@
 
         function speakFaintRssLine(lineText, useMale) {
             if (!spicaOn || voiceAnnouncementBusy || STATE.isCharging || !('speechSynthesis' in window)) return;
-            const cleaned = stripOutletPrefix(lineText);
+            const cleaned = stripOutletPrefix(String(lineText || '').replace(/\s+—\s+[^—]+$/, ''));
             if (!cleaned) return;
             try {
                 if (window.speechSynthesis.speaking) return;
@@ -4228,8 +4264,13 @@
                 return;
             }
 
-            // VOZ mode ONLY (strictly skipped when RSS is selected)
+            // VOZ / RADIO mode ONLY (strictly skipped when RSS is selected)
             if (spicaSourceMode !== 'voz') return;
+            const st = SPICA_STATIONS.find(s => s.id === spicaStationId) || SPICA_STATIONS[0];
+            if (st && st.url) {
+                startSpicaLiveStation(st);
+                return;
+            }
             if (spicaHumLevel <= 0.01) return;
             const clip = SPICA_MALE_CLIPS[spicaRssIndex % SPICA_MALE_CLIPS.length];
             spicaRssIndex++;
@@ -4272,16 +4313,65 @@
             b.style.color = (spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) ? '#7dff9b' : '#f5d27a';
         }
 
+        function startSpicaLiveStation(st) {
+            if (!st || !st.url) return;
+            if (spicaLiveAudio && spicaLiveAudio._stationId === st.id && !spicaLiveAudio.paused) return;
+            if (spicaLiveAudio) {
+                try { spicaLiveAudio.pause(); spicaLiveAudio.src = ''; } catch (e) {}
+                spicaLiveAudio = null;
+            }
+            const audio = new Audio(st.url);
+            audio.volume = Math.max(0, Math.min(0.45, spicaHumLevel * 0.45));
+            audio._stationId = st.id;
+            spicaLiveAudio = audio;
+            if (typeof setStatus === 'function') setStatus(`📻 Sintonizando ${st.name}...`);
+            audio.onerror = () => {
+                if (spicaLiveAudio === audio && typeof setStatus === 'function') {
+                    setStatus(`⚠️ No se pudo conectar a ${st.name}. Probá otra emisora en el menú.`);
+                }
+            };
+            const p = audio.play();
+            if (p && typeof p.catch === 'function') {
+                p.catch(() => {
+                    if (spicaLiveAudio === audio && typeof setStatus === 'function') {
+                        setStatus(`⚠️ ${st.name} bloqueada o sin señal. Probá otra emisora.`);
+                    }
+                });
+            }
+        }
+
+        const spicaStationSel = document.getElementById('bt-spica-station-select');
+        if (spicaStationSel) {
+            spicaStationSel.innerHTML = SPICA_STATIONS.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+            spicaStationSel.value = spicaStationId;
+            spicaStationSel.addEventListener('click', (e) => e.stopPropagation());
+            spicaStationSel.addEventListener('change', (e) => {
+                e.stopPropagation();
+                spicaStationId = spicaStationSel.value;
+                localStorage.setItem('bt_spica_station', spicaStationId);
+                if (spicaOn && spicaSourceMode === 'voz') {
+                    stopSpicaBed();
+                    playSpicaTuneClick();
+                    startSpicaBed();
+                    playSpicaFootballSnippet(true);
+                    scheduleNextSpicaSnippet(15000);
+                }
+            });
+        }
+
         function refreshSpicaUI() {
             spicaWrap.classList.toggle('spica-on', spicaOn);
             if (spicaStatusEl) {
                 spicaStatusEl.textContent = spicaOn
-                    ? ((spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) ? 'SPICA RSS' : 'SPICA VOZ')
+                    ? ((spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) ? 'SPICA RSS' : 'SPICA RADIO')
                     : 'SPICA OFF';
             }
             const rssBox = document.getElementById('bt-spica-rss-box');
             if (rssBox) {
                 rssBox.style.display = (spicaOn && spicaSourceMode === 'rss') ? 'block' : 'none';
+            }
+            if (spicaStationSel) {
+                spicaStationSel.style.display = (spicaOn && (spicaSourceMode === 'voz' || IS_FILE_PROTOCOL)) ? 'block' : 'none';
             }
             refreshSpicaSrcBtn();
         }
