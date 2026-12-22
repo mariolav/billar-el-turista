@@ -2155,6 +2155,40 @@
                         <li><strong>Fouls (Ball in Hand):</strong> Scratching, missing all balls, or hitting the wrong ball first gives your opponent <strong>Ball in Hand</strong>. If the 9-Ball is pocketed on a foul, it is re-spotted on the foot spot.</li>
                     </ul>
                 `
+            },
+            controles: {
+                es: `
+                    <h3>⌨️ Controles — Teclado y Mouse (Ruedita)</h3>
+                    <ul>
+                        <li><strong>Ruedita del mouse (↑ / ↓):</strong> Ajusta el efecto vertical — <strong>Alto (Corrido)</strong> / <strong>Bajo (Retroceso)</strong>.</li>
+                        <li><strong>Shift + Ruedita del mouse:</strong> Ajusta el efecto lateral — <strong>Efecto Izquierdo / Derecho</strong>.</li>
+                        <li><strong>Flechas ← / →:</strong> Ajuste fino del ángulo de tiro.</li>
+                        <li><strong>Shift + Flechas ← / →:</strong> Ajuste ultra-fino del ángulo de tiro.</li>
+                        <li><strong>Flechas ↑ / ↓:</strong> Ajusta el efecto vertical (Alto / Bajo).</li>
+                        <li><strong>Teclas E / Q:</strong> Subir / bajar la elevación del taco (<strong>+10° / −10°</strong>) para tiros <strong>Massé</strong>.</li>
+                        <li><strong>Esc o Ctrl</strong> <em>(mientras cargás fuerza)</em>: Cancela el tiro antes de soltar.</li>
+                        <li><strong>Barra Espaciadora:</strong> Pausa / reanuda la mesa en cualquier momento (incluso con las bolas rodando).</li>
+                        <li><strong>Tecla R:</strong> Reintento / reinicio rápido (reinicia el Truco, la Clase o la Partida actual).</li>
+                        <li><strong>Esc</strong> <em>(con Reglas abiertas)</em>: Cierra esta ventana.</li>
+                        <li><strong>Arrastrar ⠿ TV EL TURISTA:</strong> Mové la TV flotante a cualquier parte (doble clic para volver a la esquina).</li>
+                    </ul>
+                `,
+                en: `
+                    <h3>⌨️ Controls — Keyboard & Mouse (Wheel)</h3>
+                    <ul>
+                        <li><strong>Mouse Wheel (↑ / ↓):</strong> Adjust vertical spin — <strong>High (Follow)</strong> / <strong>Low (Draw)</strong>.</li>
+                        <li><strong>Shift + Mouse Wheel:</strong> Adjust side spin — <strong>Left / Right English</strong>.</li>
+                        <li><strong>Left / Right Arrows (← / →):</strong> Fine-tune aim angle.</li>
+                        <li><strong>Shift + Left / Right Arrows:</strong> Ultra-fine aim angle adjustment.</li>
+                        <li><strong>Up / Down Arrows (↑ / ↓):</strong> Adjust vertical spin (High / Low).</li>
+                        <li><strong>E / Q Keys:</strong> Raise / lower cue elevation (<strong>+10° / −10°</strong>) for <strong>Massé</strong> shots.</li>
+                        <li><strong>Esc or Ctrl</strong> <em>(while charging)</em>: Cancel the current shot before releasing.</li>
+                        <li><strong>Spacebar:</strong> Pause / resume the table at any time (even while balls are rolling).</li>
+                        <li><strong>R Key:</strong> Quick retry / restart (restarts current Trick, Lesson, or Match).</li>
+                        <li><strong>Esc</strong> <em>(with Rules open)</em>: Close this window.</li>
+                        <li><strong>Drag ⠿ TV EL TURISTA:</strong> Move the floating TV anywhere on screen (double-click to snap back to the corner).</li>
+                    </ul>
+                `
             }
         };
 
@@ -2170,6 +2204,7 @@
                             <button type="button" class="bt-pill" data-game="casin">Casín</button>
                             <button type="button" class="bt-pill" data-game="pool">Bola 8</button>
                             <button type="button" class="bt-pill" data-game="pool9">Bola 9</button>
+                            <button type="button" class="bt-pill" data-game="controles">⌨️ Controles</button>
                         </div>
                         <div class="bt-pill-group">
                             <button type="button" class="bt-pill active" data-lang="es">ES</button>
@@ -3802,7 +3837,7 @@
                 right: auto !important;
                 width: auto !important;
                 max-width: 210px !important;
-                z-index: 952;
+                z-index: 1205;
                 display: flex !important;
                 flex-direction: column;
                 align-items: flex-start;
@@ -3992,14 +4027,17 @@
             }
             #bt-spica-station-select {
                 display: none;
-                width: 148px;
+                position: relative;
+                z-index: 1210;
+                pointer-events: auto !important;
+                width: 156px;
                 margin-top: 2px;
-                padding: 2px 4px;
+                padding: 3px 4px;
                 font-size: 9.5px;
                 font-weight: 700;
-                background: rgba(18, 9, 4, 0.92);
+                background: rgba(18, 9, 4, 0.96);
                 color: #f5d27a;
-                border: 1px solid rgba(201, 161, 74, 0.6);
+                border: 1px solid rgba(201, 161, 74, 0.7);
                 border-radius: 5px;
                 cursor: pointer;
                 outline: none;
@@ -4375,12 +4413,14 @@
         if (spicaStationSel) {
             spicaStationSel.innerHTML = SPICA_STATIONS.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
             spicaStationSel.value = spicaStationId;
+            spicaStationSel.addEventListener('pointerdown', (e) => e.stopPropagation());
+            spicaStationSel.addEventListener('mousedown', (e) => e.stopPropagation());
             spicaStationSel.addEventListener('click', (e) => e.stopPropagation());
             spicaStationSel.addEventListener('change', (e) => {
                 e.stopPropagation();
                 spicaStationId = spicaStationSel.value;
                 localStorage.setItem('bt_spica_station', spicaStationId);
-                if (spicaOn && spicaSourceMode === 'voz') {
+                if (spicaOn && (spicaSourceMode === 'voz' || IS_FILE_PROTOCOL)) {
                     stopSpicaBed();
                     playSpicaTuneClick();
                     startSpicaBed();
@@ -4539,7 +4579,7 @@
             #bt-tv-wrap {
                 position: fixed !important;
                 top: 76px;
-                right: 14px;
+                right: 26px;
                 left: auto;
                 width: 226px;
                 z-index: 952;
@@ -4873,7 +4913,7 @@
 
         function applyTvPosition() {
             if (tvPos) {
-                const maxX = Math.max(10, window.innerWidth - tvWrap.offsetWidth - 10);
+                const maxX = Math.max(10, window.innerWidth - tvWrap.offsetWidth - 24);
                 const maxY = Math.max(10, window.innerHeight - 120);
                 const x = Math.max(6, Math.min(maxX, tvPos.x));
                 const y = Math.max(6, Math.min(maxY, tvPos.y));
@@ -4882,7 +4922,7 @@
                 tvWrap.style.right = 'auto';
             } else {
                 tvWrap.style.left = 'auto';
-                tvWrap.style.right = '14px';
+                tvWrap.style.right = '26px';
                 const header = document.querySelector('header');
                 if (header) {
                     const bottom = Math.ceil(header.getBoundingClientRect().bottom);
