@@ -145,7 +145,8 @@ const STATE = {
     poolPocketedThisTurn: [],
     poolBallInHand: false,
     poolGameOver: false,
-    poolWinner: null
+    poolWinner: null,
+    fallingBalls: []
 };
 
 STATE.playerName = loadPlayerName(STATE.opponents);
@@ -232,17 +233,50 @@ function playPoolSound(type, intensity = 0.7) {
             osc.stop(now + 0.055);
 
         } else if (type === 'pocket') {
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(160, now);
-            osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
-            gain.gain.setValueAtTime(vol * 0.55, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            osc.start(now);
-            osc.stop(now + 0.17);
+            // 1. Leather pocket lip thud + crisp plastic liner clack
+            const thud = audioCtx.createOscillator();
+            const tGain = audioCtx.createGain();
+            thud.type = 'triangle';
+            thud.frequency.setValueAtTime(195, now);
+            thud.frequency.exponentialRampToValueAtTime(62, now + 0.085);
+            tGain.gain.setValueAtTime(vol * 0.65, now);
+            tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+            thud.connect(tGain);
+            tGain.connect(audioCtx.destination);
+            thud.start(now);
+            thud.stop(now + 0.10);
+
+            // 2. Short filtered noise burst (ball hitting leather/pocket liner)
+            const n1 = audioCtx.createBufferSource();
+            n1.buffer = clickNoiseBuffer;
+            const bp1 = audioCtx.createBiquadFilter();
+            bp1.type = 'bandpass';
+            bp1.frequency.setValueAtTime(920, now);
+            bp1.Q.setValueAtTime(1.8, now);
+            const n1Gain = audioCtx.createGain();
+            n1Gain.gain.setValueAtTime(vol * 0.45, now);
+            n1Gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+            n1.connect(bp1);
+            bp1.connect(n1Gain);
+            n1Gain.connect(audioCtx.destination);
+            n1.start(now);
+            n1.stop(now + 0.045);
+
+            // 3. Secondary hollow drop / rail-return rattle (70ms & 135ms later)
+            [0.072, 0.135].forEach((offset, idx) => {
+                const t = now + offset;
+                const dropOsc = audioCtx.createOscillator();
+                const dGain = audioCtx.createGain();
+                dropOsc.type = 'sine';
+                dropOsc.frequency.setValueAtTime(idx === 0 ? 150 : 120, t);
+                dropOsc.frequency.exponentialRampToValueAtTime(idx === 0 ? 55 : 48, t + 0.09);
+                dGain.gain.setValueAtTime(vol * (idx === 0 ? 0.42 : 0.24), t);
+                dGain.gain.exponentialRampToValueAtTime(0.001, t + 0.10);
+                dropOsc.connect(dGain);
+                dGain.connect(audioCtx.destination);
+                dropOsc.start(t);
+                dropOsc.stop(t + 0.11);
+            });
 
         } else if (type === 'cushion') {
             const osc = audioCtx.createOscillator();

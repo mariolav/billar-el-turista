@@ -107,12 +107,13 @@ class Ball {
         const top = TABLE.OFFSET_Y + TABLE.RAIL + cushionInset + this.r;
         const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cushionInset - this.r;
 
-        // In Pool mode, let balls enter the 6 pocket jaws cleanly without bouncing off the rail
+        // In Pool mode, let balls enter the 6 pocket jaws cleanly without bouncing off the 9px cushion
         if (STATE.gameMode === 'pool' && typeof getPoolPockets === 'function') {
             const pockets = getPoolPockets();
             for (const p of pockets) {
                 const d = Math.hypot(this.x - p.x, this.y - p.y);
-                if (d < p.r + this.r * 1.65) {
+                const mouthR = p.kind === 'corner' ? (p.r + this.r * 2.45) : (p.r + this.r * 1.75);
+                if (d < mouthR) {
                     return;
                 }
             }

@@ -659,8 +659,16 @@ function checkPoolPockets() {
     for (let i = STATE.balls.length - 1; i >= 0; i--) {
         const b = STATE.balls[i];
         for (const p of pockets) {
-            if (Math.hypot(b.x - p.x, b.y - p.y) < p.r + b.r * 0.75) {
+            const dropR = p.kind === 'corner' ? (p.r + b.r * 1.45) : (p.r + b.r * 0.95);
+            if (Math.hypot(b.x - p.x, b.y - p.y) < dropR) {
                 STATE.balls.splice(i, 1);
+                if (!Array.isArray(STATE.fallingBalls)) STATE.fallingBalls = [];
+                STATE.fallingBalls.push({
+                    ball: b,
+                    px: p.x,
+                    py: p.y,
+                    progress: 0
+                });
                 const info = {
                     num: b.poolNum || 0,
                     type: b.type,

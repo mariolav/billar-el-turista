@@ -563,6 +563,7 @@ function resetTable() {
     STATE.poolBallInHand = false;
     STATE.poolGameOver = false;
     STATE.poolWinner = null;
+    STATE.fallingBalls = [];
     STATE.lastShotDebug = null;
 	STATE.trickTelestrator = null;
     STATE.isPaused = false;
@@ -1839,6 +1840,31 @@ function draw() {
         ctx.restore();
     }
 	STATE.pins.forEach(p => p.draw());
+
+    // Animate pocketed Pool balls pulling into the hole, shrinking, and fading out
+    if (Array.isArray(STATE.fallingBalls) && STATE.fallingBalls.length > 0) {
+        for (let i = STATE.fallingBalls.length - 1; i >= 0; i--) {
+            const fb = STATE.fallingBalls[i];
+            fb.progress += 0.085;
+            if (fb.progress >= 1) {
+                STATE.fallingBalls.splice(i, 1);
+                continue;
+            }
+            const t = fb.progress;
+            const b = fb.ball;
+            b.x += (fb.px - b.x) * 0.28;
+            b.y += (fb.py - b.y) * 0.28;
+            const scale = 1 - t * 0.65;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - t * 1.05);
+            ctx.translate(b.x, b.y);
+            ctx.scale(scale, scale);
+            ctx.translate(-b.x, -b.y);
+            b.draw();
+            ctx.restore();
+        }
+    }
+
     STATE.balls.forEach(b => b.draw());
 
     // Cue stick & laser aim (Player or AI)
