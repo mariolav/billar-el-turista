@@ -109,6 +109,33 @@ CLIPS = [
     ("bar_f_6", "Sí, sí, claro, después te cuento.", ELENA, "+2%", "+0Hz"),
 ]
 
+# Continuous ~55s AM Radio Mix (play-by-play + goal + classic Uruguayan radio ads)
+SPICA_RADIO_SEGMENTS = [
+    ("Estadio Centenario, tarde de fútbol en Montevideo. Sale jugando Peñarol desde el fondo, toca corto por la derecha, cruza la mitad de la cancha con pelota dominada...", TOMAS, "+12%", "+2Hz"),
+    ("¡Atención! Remate de media distancia... ¡Gooooooooool! ¡Gooooool de Peñarol! ¡Un zapatazo tremendo al ángulo, lo grita toda la tribuna Ámsterdam!", TOMAS, "+10%", "+5Hz"),
+    ("Y recuerde amigo: después del partido, disfrute un buen café y la mejor grapa en Bar El Turista, frente a la rambla de Piriápolis.", MATEO, "+4%", "-2Hz"),
+    ("Seguimos en el Centenario. Mueve el equipo rival, presiona arriba el aurinegro, recupera rápido en el medio campo...", TOMAS, "+14%", "+2Hz"),
+    ("Con la calidad de siempre, Yerba y Café del Uruguay, acompañando cada domingo de fútbol por radio.", ALVARO, "+2%", "-1Hz"),
+    ("¡Se viene Uruguay por la punta izquierda contra Brasil! Centro al área chica, cabezazo... ¡pegó en el travesaño! ¡Se salvó Brasil en el Centenario!", TOMAS, "+14%", "+4Hz"),
+    ("Transmite Radio Fútbol Oriental, en el aire para todo el país.", MATEO, "+0%", "-2Hz"),
+]
+
+async def generate_spica_radio_mix():
+    mix_path = os.path.join(OUT_DIR, "spica_radio_mix.mp3")
+    if os.path.exists(mix_path) and os.path.getsize(mix_path) > 5000:
+        print("  [skip] spica_radio_mix.mp3 (already exists)")
+        return
+    print("  [mix]  Generating spica_radio_mix.mp3 (commentary + goals + radio ads)...")
+    chunks = bytearray()
+    for text, voice, rate, pitch in SPICA_RADIO_SEGMENTS:
+        comm = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                chunks.extend(chunk["data"])
+    with open(mix_path, "wb") as f:
+        f.write(chunks)
+    print(f"  [ok]   spica_radio_mix.mp3 ({len(chunks) // 1024} KB)")
+
 async def main():
     print(f"Generating {len(CLIPS)} MP3 clips in {OUT_DIR}...")
     for name, text, voice, rate, pitch in CLIPS:
@@ -119,6 +146,7 @@ async def main():
         comm = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
         await comm.save(out_path)
         print(f"  [ok]   {name}.mp3 ({voice})")
+    await generate_spica_radio_mix()
     print("Done! All voices generated.")
 
 if __name__ == "__main__":
