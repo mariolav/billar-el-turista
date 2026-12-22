@@ -4520,11 +4520,18 @@
             if (tvStatusMsg) tvStatusMsg.textContent = `🚫 Ocultado (bloqueado/offline): ${chName}`;
             renderTvChannelDropdown();
         }
+        const TV_FILTERED_M3U_URL = './audio/tv_channels.m3u';
         let tvOn = false;
         let tvChannels = [];
         let tvSelectedUrl = localStorage.getItem('bt_tv_channel') || '';
         let tvVol = parseFloat(localStorage.getItem('bt_tv_vol'));
         if (isNaN(tvVol) || tvVol < 0 || tvVol > 1) tvVol = 0.25;
+        let tvBig = localStorage.getItem('bt_tv_big') === '1';
+        let tvPos = null;
+        try {
+            const sp = JSON.parse(localStorage.getItem('bt_tv_pos') || 'null');
+            if (sp && typeof sp.x === 'number' && typeof sp.y === 'number') tvPos = sp;
+        } catch (e) {}
         let tvHls = null;
 
         const tvStyle = document.createElement('style');
@@ -4532,9 +4539,9 @@
             #bt-tv-wrap {
                 position: fixed !important;
                 top: 76px;
-                right: 14px !important;
-                left: auto !important;
-                width: 226px !important;
+                right: 14px;
+                left: auto;
+                width: 226px;
                 z-index: 952;
                 display: flex !important;
                 flex-direction: column;
@@ -4542,6 +4549,42 @@
                 gap: 3px;
                 user-select: none;
                 font-family: Inter, system-ui, sans-serif;
+            }
+            #bt-tv-wrap.tv-big {
+                width: 356px;
+                z-index: 1200;
+            }
+            #bt-tv-wrap.tv-big #bt-tv-cabinet {
+                width: 352px;
+            }
+            #bt-tv-wrap.tv-big .bt-tv-screen-bezel {
+                height: 200px;
+            }
+            #bt-tv-wrap.tv-big .bt-tv-antennas {
+                margin-right: 136px;
+            }
+            .bt-tv-drag-bar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                width: 100%;
+                cursor: grab;
+                padding: 0 2px 2px 2px;
+                font-size: 9px;
+                font-weight: 800;
+                color: #d7c099;
+                letter-spacing: 0.5px;
+            }
+            .bt-tv-drag-bar:active { cursor: grabbing; }
+            #bt-tv-size-btn {
+                padding: 1px 5px;
+                font-size: 10px;
+                line-height: 1;
+                border-radius: 4px;
+                border: 1px solid rgba(201, 161, 74, 0.55);
+                background: #2b170b;
+                color: #f5d27a;
+                cursor: pointer;
             }
             .bt-tv-antennas {
                 width: 72px;
@@ -4734,6 +4777,10 @@
                 <div class="bt-tv-ant right"></div>
             </div>
             <div id="bt-tv-cabinet">
+                <div class="bt-tv-drag-bar" id="bt-tv-drag-bar" title="Arrastrá para mover la TV (doble clic para volver a la esquina)">
+                    <span>⠿ TV EL TURISTA</span>
+                    <button type="button" id="bt-tv-size-btn" title="Agrandar / Achicar TV">⤢</button>
+                </div>
                 <div class="bt-tv-screen-bezel" id="bt-tv-screen-btn" title="TV del Bar — Clic para prender / apagar">
                     <video id="bt-tv-video" playsinline autoplay></video>
                     <div class="bt-tv-screen-off" id="bt-tv-off-label">📺 TV OFF<span style="font-size:8px;font-weight:500;margin-top:2px;opacity:0.75;">🇺🇾 UY / 🇦🇷 AR TV</span></div>
@@ -4821,12 +4868,82 @@
             refreshTvFavBtn();
         }
 
-        function positionVintageTv() {
-            const header = document.querySelector('header');
-            if (header) {
-                const bottom = Math.ceil(header.getBoundingClientRect().bottom);
-                tvWrap.style.top = Math.max(70, bottom + 4) + 'px';
+        const tvDragBar = document.getElementById('bt-tv-drag-bar');
+        const tvSizeBtn = document.getElementById('bt-tv-size-btn');
+
+        function applyTvPosition() {
+            if (tvPos) {
+                const maxX = Math.max(10, window.innerWidth - tvWrap.offsetWidth - 10);
+                const maxY = Math.max(10, window.innerHeight - 120);
+                const x = Math.max(6, Math.min(maxX, tvPos.x));
+                const y = Math.max(6, Math.min(maxY, tvPos.y));
+                tvWrap.style.left = x + 'px';
+                tvWrap.style.top = y + 'px';
+                tvWrap.style.right = 'auto';
+            } else {
+                tvWrap.style.left = 'auto';
+                tvWrap.style.right = '14px';
+                const header = document.querySelector('header');
+                if (header) {
+                    const bottom = Math.ceil(header.getBoundingClientRect().bottom);
+                    tvWrap.style.top = Math.max(70, bottom + 4) + 'px';
+                }
             }
+        }
+
+        function refreshTvSizeUI() {
+            tvWrap.classList.toggle('tv-big', tvBig);
+            if (tvSizeBtn) {
+                tvSizeBtn.textContent = tvBig ? '⤡' : '⤢';
+                tvSizeBtn.title = tvBig ? 'Achicar TV' : 'Agrandar TV';
+            }
+            applyTvPosition();
+        }
+        refreshTvSizeUI();
+
+        if (tvSizeBtn) {
+            tvSizeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                tvBig = !tvBig;
+                localStorage.setItem('bt_tv_big', tvBig ? '1' : '0');
+                refreshTvSizeUI();
+            });
+        }
+
+        if (tvDragBar) {
+            let draggingTv = false;
+            let dragOffX = 0, dragOffY = 0;
+            tvDragBar.addEventListener('pointerdown', (e) => {
+                if (e.target && e.target.id === 'bt-tv-size-btn') return;
+                e.stopPropagation();
+                draggingTv = true;
+                const rect = tvWrap.getBoundingClientRect();
+                dragOffX = e.clientX - rect.left;
+                dragOffY = e.clientY - rect.top;
+                tvDragBar.setPointerCapture && tvDragBar.setPointerCapture(e.pointerId);
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!draggingTv) return;
+                tvPos = { x: e.clientX - dragOffX, y: e.clientY - dragOffY };
+                applyTvPosition();
+            });
+            window.addEventListener('pointerup', () => {
+                if (!draggingTv) return;
+                draggingTv = false;
+                if (tvPos) {
+                    try { localStorage.setItem('bt_tv_pos', JSON.stringify(tvPos)); } catch (e) {}
+                }
+            });
+            tvDragBar.addEventListener('dblclick', (e) => {
+                e.stopPropagation();
+                tvPos = null;
+                localStorage.removeItem('bt_tv_pos');
+                applyTvPosition();
+            });
+        }
+
+        function positionVintageTv() {
+            applyTvPosition();
         }
         positionVintageTv();
         setTimeout(positionVintageTv, 250);
@@ -4846,9 +4963,52 @@
 
         async function loadUruguayM3uChannels() {
             if (tvChannels.length) return tvChannels;
-            if (tvStatusMsg) tvStatusMsg.textContent = 'Cargando UY + AR + Deportes...';
+            if (tvStatusMsg) tvStatusMsg.textContent = 'Cargando canales sintonizados...';
             const allParsed = [];
             tvGroupedByFeed = [];
+
+            // 1. Try pre-filtered M3U generated by GitHub Actions every 6 hours
+            if (!IS_FILE_PROTOCOL) {
+                try {
+                    const resp = await fetch(TV_FILTERED_M3U_URL + '?t=' + Date.now(), { cache: 'no-store' });
+                    if (resp.ok) {
+                        const text = await resp.text();
+                        const lines = text.split(/\r?\n/);
+                        const groupMap = new Map();
+                        let pendingName = '';
+                        let pendingGroup = '📺 TV';
+                        for (const raw of lines) {
+                            const line = raw.trim();
+                            if (!line) continue;
+                            if (line.startsWith('#EXTINF')) {
+                                const gm = line.match(/group-title="([^"]+)"/i);
+                                pendingGroup = gm ? gm[1] : '📺 TV';
+                                const commaIdx = line.lastIndexOf(',');
+                                pendingName = commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : 'Canal';
+                            } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
+                                if (window.location.protocol === 'https:' && line.startsWith('http://')) {
+                                    pendingName = '';
+                                    continue;
+                                }
+                                const item = { name: pendingName || 'Canal', url: line, country: pendingGroup };
+                                if (!groupMap.has(pendingGroup)) groupMap.set(pendingGroup, []);
+                                groupMap.get(pendingGroup).push(item);
+                                allParsed.push(item);
+                                pendingName = '';
+                            }
+                        }
+                        if (allParsed.length) {
+                            groupMap.forEach((items, label) => tvGroupedByFeed.push({ label, items }));
+                            tvChannels = allParsed;
+                            renderTvChannelDropdown();
+                            return tvChannels;
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            // 2. Fallback: load directly from iptv-org M3U feeds
+            if (tvStatusMsg) tvStatusMsg.textContent = 'Cargando UY + AR + Deportes...';
 
             for (const feed of TV_M3U_FEEDS) {
                 try {
