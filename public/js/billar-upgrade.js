@@ -4785,10 +4785,20 @@
                 cursor: pointer;
                 margin: 0;
             }
-            #bt-tv-channel-select {
+            #bt-tv-chan-picker {
                 display: none;
+                position: relative;
                 width: 100%;
-                padding: 2px 4px;
+            }
+            #bt-tv-wrap.tv-on #bt-tv-chan-picker { display: block; }
+            #bt-tv-chan-btn {
+                width: 100%;
+                box-sizing: border-box;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 4px;
+                padding: 3px 6px;
                 font-size: 9.5px;
                 font-weight: 700;
                 background: rgba(14, 7, 3, 0.94);
@@ -4796,9 +4806,61 @@
                 border: 1px solid rgba(201, 161, 74, 0.55);
                 border-radius: 4px;
                 cursor: pointer;
-                outline: none;
+                text-align: left;
             }
-            #bt-tv-wrap.tv-on #bt-tv-channel-select { display: block; }
+            #bt-tv-chan-btn-label {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                flex: 1;
+            }
+            #bt-tv-chan-menu {
+                display: none;
+                position: absolute;
+                top: calc(100% + 3px);
+                left: 0;
+                right: 0;
+                max-height: 240px;
+                overflow-y: auto;
+                background: #140a05;
+                border: 1px solid #c9a14a;
+                border-radius: 5px;
+                box-shadow: 0 8px 22px rgba(0, 0, 0, 0.85);
+                z-index: 1300;
+                padding: 2px 0;
+            }
+            #bt-tv-chan-menu.open { display: block; }
+            .bt-tv-grp-hdr {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 4px 7px;
+                font-size: 9.5px;
+                font-weight: 800;
+                color: #f5d27a;
+                background: #2b170b;
+                border-bottom: 1px solid rgba(201, 161, 74, 0.25);
+                cursor: pointer;
+                user-select: none;
+            }
+            .bt-tv-grp-hdr:hover { background: #3d2110; }
+            .bt-tv-grp-list { display: block; }
+            .bt-tv-grp-list.folded { display: none; }
+            .bt-tv-chan-opt {
+                padding: 3px 8px 3px 14px;
+                font-size: 9.5px;
+                color: #f3e6cc;
+                cursor: pointer;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .bt-tv-chan-opt:hover { background: rgba(201, 161, 74, 0.22); }
+            .bt-tv-chan-opt.selected {
+                background: rgba(201, 161, 74, 0.35);
+                color: #7dff9b;
+                font-weight: 800;
+            }
             #bt-tv-status-msg {
                 display: none;
                 font-size: 8.5px;
@@ -4841,7 +4903,13 @@
                         <input type="range" id="bt-tv-vol-slider" min="0" max="1" step="0.05" value="${tvVol}">
                     </div>
                 </div>
-                <select id="bt-tv-channel-select" title="Elegir canal de Uruguay o Argentina (M3U)"></select>
+                <div id="bt-tv-chan-picker">
+                    <button type="button" id="bt-tv-chan-btn" title="Elegir canal (clic en cada grupo para plegar/desplegar)">
+                        <span id="bt-tv-chan-btn-label">Elegir canal...</span>
+                        <span>▾</span>
+                    </button>
+                    <div id="bt-tv-chan-menu"></div>
+                </div>
                 <div id="bt-tv-scan-bar-wrap"><div id="bt-tv-scan-bar-fill"></div></div>
                 <div id="bt-tv-status-msg">Listo</div>
             </div>
@@ -4858,7 +4926,11 @@
         const tvScanBarWrap = document.getElementById('bt-tv-scan-bar-wrap');
         const tvScanBarFill = document.getElementById('bt-tv-scan-bar-fill');
         const tvUnblockBtn = document.getElementById('bt-tv-unblock-btn');
-        const tvChanSel = document.getElementById('bt-tv-channel-select');
+        const tvChanBtn = document.getElementById('bt-tv-chan-btn');
+        const tvChanBtnLabel = document.getElementById('bt-tv-chan-btn-label');
+        const tvChanMenu = document.getElementById('bt-tv-chan-menu');
+        const tvFoldedGroups = new Set();
+        let tvFoldInitialized = false;
         let tvScanning = false;
         let tvScanAbort = false;
         const tvStatusMsg = document.getElementById('bt-tv-status-msg');
@@ -4873,40 +4945,95 @@
         }
 
         function renderTvChannelDropdown() {
-            if (!tvChanSel) return;
+            if (!tvChanMenu) return;
             const sortByName = (a, b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' });
-            const parts = [];
+            const groups = [];
             const visibleFavs = tvFavorites.filter(f => !tvBlockedUrls.has(f.url)).sort(sortByName);
             if (visibleFavs.length) {
-                const favOpts = visibleFavs
-                    .map(f => `<option value="${f.url.replace(/"/g, '&quot;')}">⭐ ${f.name}</option>`)
-                    .join('');
-                parts.push(`<optgroup label="⭐ Favoritos (${visibleFavs.length})">${favOpts}</optgroup>`);
+                groups.push({ key: 'favs', label: '⭐ Favoritos', items: visibleFavs, isFav: true });
             }
             const favUrlSet = new Set(visibleFavs.map(f => f.url));
-            const visibleAllUrls = [...visibleFavs.map(f => f.url)];
             for (const g of tvGroupedByFeed) {
                 const visibleItems = g.items
                     .filter(c => !tvBlockedUrls.has(c.url) && !favUrlSet.has(c.url))
                     .sort(sortByName);
                 if (!visibleItems.length) continue;
-                visibleItems.forEach(c => visibleAllUrls.push(c.url));
-                const opts = visibleItems
-                    .map(c => `<option value="${c.url.replace(/"/g, '&quot;')}">${c.name}</option>`)
-                    .join('');
-                parts.push(`<optgroup label="${g.label} (${visibleItems.length})">${opts}</optgroup>`);
+                groups.push({ key: g.label, label: g.label, items: visibleItems, isFav: false });
             }
-            if (parts.length) {
-                tvChanSel.innerHTML = parts.join('');
-                if (tvSelectedUrl && visibleAllUrls.includes(tvSelectedUrl)) {
-                    tvChanSel.value = tvSelectedUrl;
-                } else {
-                    tvSelectedUrl = visibleAllUrls[0] || '';
-                    tvChanSel.value = tvSelectedUrl;
-                }
+
+            const visibleAll = [];
+            groups.forEach(g => g.items.forEach(c => visibleAll.push(c)));
+
+            if (!tvSelectedUrl || !visibleAll.some(c => c.url === tvSelectedUrl)) {
+                tvSelectedUrl = visibleAll.length ? visibleAll[0].url : '';
+            }
+
+            // On first load, fold large non-active groups so the list starts neat and compact
+            if (!tvFoldInitialized && groups.length) {
+                tvFoldInitialized = true;
+                groups.forEach(g => {
+                    const hasSelected = g.items.some(c => c.url === tvSelectedUrl);
+                    if (!g.isFav && !hasSelected) tvFoldedGroups.add(g.key);
+                });
+            }
+
+            const activeItem = visibleAll.find(c => c.url === tvSelectedUrl);
+            if (tvChanBtnLabel) {
+                tvChanBtnLabel.textContent = activeItem
+                    ? ((favUrlSet.has(activeItem.url) ? '⭐ ' : '') + activeItem.name)
+                    : 'Sin canales disponibles';
+            }
+
+            tvChanMenu.innerHTML = '';
+            if (!groups.length) {
+                const empty = document.createElement('div');
+                empty.className = 'bt-tv-chan-opt';
+                empty.textContent = 'Sin canales disponibles';
+                tvChanMenu.appendChild(empty);
             } else {
-                tvChanSel.innerHTML = '<option value="">Sin canales disponibles</option>';
+                groups.forEach(g => {
+                    const isFolded = tvFoldedGroups.has(g.key);
+                    const hdr = document.createElement('div');
+                    hdr.className = 'bt-tv-grp-hdr';
+                    hdr.innerHTML = `<span>${isFolded ? '▸' : '▾'} ${g.label}</span><span style="opacity:0.75;">(${g.items.length})</span>`;
+
+                    const listDiv = document.createElement('div');
+                    listDiv.className = 'bt-tv-grp-list' + (isFolded ? ' folded' : '');
+
+                    hdr.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        if (tvFoldedGroups.has(g.key)) {
+                            tvFoldedGroups.delete(g.key);
+                            listDiv.classList.remove('folded');
+                            hdr.firstElementChild.textContent = `▾ ${g.label}`;
+                        } else {
+                            tvFoldedGroups.add(g.key);
+                            listDiv.classList.add('folded');
+                            hdr.firstElementChild.textContent = `▸ ${g.label}`;
+                        }
+                    });
+
+                    g.items.forEach(c => {
+                        const opt = document.createElement('div');
+                        opt.className = 'bt-tv-chan-opt' + (c.url === tvSelectedUrl ? ' selected' : '');
+                        opt.textContent = (g.isFav ? '⭐ ' : '') + c.name;
+                        opt.title = c.name;
+                        opt.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            tvSelectedUrl = c.url;
+                            localStorage.setItem('bt_tv_channel', tvSelectedUrl);
+                            tvChanMenu.classList.remove('open');
+                            renderTvChannelDropdown();
+                            if (tvOn) playTvChannel(tvSelectedUrl);
+                        });
+                        listDiv.appendChild(opt);
+                    });
+
+                    tvChanMenu.appendChild(hdr);
+                    tvChanMenu.appendChild(listDiv);
+                });
             }
+
             if (tvUnblockBtn) {
                 const blkCount = tvBlockedUrls.size;
                 tvUnblockBtn.style.display = (tvOn && blkCount > 0) ? 'inline-block' : 'none';
@@ -5398,14 +5525,14 @@
             });
         }
 
-        if (tvChanSel) {
-            tvChanSel.addEventListener('click', (e) => e.stopPropagation());
-            tvChanSel.addEventListener('change', (e) => {
+        if (tvChanBtn && tvChanMenu) {
+            tvChanBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                tvSelectedUrl = tvChanSel.value;
-                localStorage.setItem('bt_tv_channel', tvSelectedUrl);
-                refreshTvFavBtn();
-                if (tvOn) playTvChannel(tvSelectedUrl);
+                tvChanMenu.classList.toggle('open');
+            });
+            tvChanMenu.addEventListener('click', (e) => e.stopPropagation());
+            document.addEventListener('click', () => {
+                tvChanMenu.classList.remove('open');
             });
         }
         refreshTvUI();
