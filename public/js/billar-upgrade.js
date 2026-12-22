@@ -4579,7 +4579,7 @@
             #bt-tv-wrap {
                 position: fixed !important;
                 top: 76px;
-                right: 26px;
+                right: 44px;
                 left: auto;
                 width: 226px;
                 z-index: 952;
@@ -4879,9 +4879,10 @@
                     .join('');
                 parts.push(`<optgroup label="⭐ Favoritos (${visibleFavs.length})">${favOpts}</optgroup>`);
             }
+            const favUrlSet = new Set(visibleFavs.map(f => f.url));
             const visibleAllUrls = [...visibleFavs.map(f => f.url)];
             for (const g of tvGroupedByFeed) {
-                const visibleItems = g.items.filter(c => !tvBlockedUrls.has(c.url));
+                const visibleItems = g.items.filter(c => !tvBlockedUrls.has(c.url) && !favUrlSet.has(c.url));
                 if (!visibleItems.length) continue;
                 visibleItems.forEach(c => visibleAllUrls.push(c.url));
                 const opts = visibleItems
@@ -4913,7 +4914,7 @@
 
         function applyTvPosition() {
             if (tvPos) {
-                const maxX = Math.max(10, window.innerWidth - tvWrap.offsetWidth - 24);
+                const maxX = Math.max(10, window.innerWidth - tvWrap.offsetWidth - 44);
                 const maxY = Math.max(10, window.innerHeight - 120);
                 const x = Math.max(6, Math.min(maxX, tvPos.x));
                 const y = Math.max(6, Math.min(maxY, tvPos.y));
@@ -4922,7 +4923,7 @@
                 tvWrap.style.right = 'auto';
             } else {
                 tvWrap.style.left = 'auto';
-                tvWrap.style.right = '26px';
+                tvWrap.style.right = '44px';
                 const header = document.querySelector('header');
                 if (header) {
                     const bottom = Math.ceil(header.getBoundingClientRect().bottom);
