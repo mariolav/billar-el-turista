@@ -4017,6 +4017,13 @@
 
         function stopSpicaBed() {
             if (spicaTimer) { clearTimeout(spicaTimer); spicaTimer = null; }
+            if ('speechSynthesis' in window) {
+                try { window.speechSynthesis.cancel(); } catch (e) {}
+            }
+            if (activeAmbientAudio) {
+                try { activeAmbientAudio.pause(); activeAmbientAudio.currentTime = 0; } catch (e) {}
+                activeAmbientAudio = null;
+            }
             if (spicaBedNode) {
                 try { spicaBedNode.stop(); } catch (e) {}
                 spicaBedNode = null;
@@ -4097,33 +4104,52 @@
             } catch (e) {}
         }
 
+        const SPICA_MALE_CLIPS = [
+            'spica_gol_penarol',
+            'spica_gol_uruguay',
+            'spica_penarol_1',
+            'spica_penarol_2',
+            'spica_penarol_3',
+            'spica_uruguay_1',
+            'spica_uruguay_2',
+            'spica_brasil',
+            'spica_argentina',
+            'spica_atajada'
+        ];
+
         async function playSpicaFootballSnippet() {
             if (!spicaOn) return;
             if (voiceAnnouncementBusy || STATE.isCharging) return;
 
+            // Woman voice is ONLY for real RSS headlines when in RSS mode
             if (spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) {
                 const items = await fetchUruguayanRssHeadlines();
+                if (!spicaOn) return; // Re-check in case radio was turned OFF during fetch
                 if (items && items.length) {
                     const line = items[spicaRssIndex % items.length];
                     spicaRssIndex++;
                     speakFaintRssLine(line);
                     return;
                 }
+                // If RSS has no headlines, do NOT repeat annoying TTS lines
+                return;
             }
 
-            const fb = SPICA_FALLBACK_LINES[spicaRssIndex % SPICA_FALLBACK_LINES.length];
+            // VOZ mode: faint male Uruguayan fútbol MP3 clips (never the woman's voice)
+            const clip = SPICA_MALE_CLIPS[spicaRssIndex % SPICA_MALE_CLIPS.length];
             spicaRssIndex++;
-            speakFaintRssLine(fb);
+            const vol = Math.max(0.02, Math.min(0.10, 0.02 + spicaHumLevel * 0.08));
+            playAmbientClip(clip, vol, null, null);
         }
 
         function scheduleNextSpicaSnippet(initialDelayMs) {
             if (!spicaOn) return;
             if (spicaTimer) clearTimeout(spicaTimer);
-            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (24000 + Math.random() * 18000);
+            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (28000 + Math.random() * 20000);
             spicaTimer = setTimeout(async () => {
                 if (!spicaOn) return;
                 await playSpicaFootballSnippet();
-                scheduleNextSpicaSnippet();
+                if (spicaOn) scheduleNextSpicaSnippet();
             }, delayMs);
         }
 
