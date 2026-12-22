@@ -17,6 +17,9 @@ function getAIBallType() {
 
 function getActiveCueBall() {
     if (!STATE.balls || STATE.balls.length === 0) return null;
+    if (STATE.gameMode === 'pool') {
+        return STATE.balls.find(b => b.type === 'cue') || STATE.balls[0];
+    }
 
     const targetType = STATE.currentTurn === 'player'
         ? getPlayerBallType()
@@ -132,7 +135,117 @@ function finishTurn() {
 
  
 
-	if (STATE.gameMode === 'carambola') {
+	if (STATE.gameMode === 'pool') {
+        // --- 8-BALL POOL (BOLA 8) SCORING & RULES ---
+        const pocketed = Array.isArray(STATE.poolPocketedThisTurn) ? STATE.poolPocketedThisTurn : [];
+        const scratched = pocketed.some(p => p.isCue);
+        const eightPocketed = pocketed.some(p => p.isEight);
+        const solidsIn = pocketed.filter(p => p.type === 'solid');
+        const stripesIn = pocketed.filter(p => p.type === 'stripe');
+
+        const remainingOf = (grp) => {
+            const t = grp === 'solids' ? 'solid' : 'stripe';
+            return STATE.balls.filter(b => b.type === t).length;
+        };
+
+        const myGroupBefore = STATE.poolGroups[shooter];
+        const hadClearedGroup = myGroupBefore && remainingOf(myGroupBefore) === 0;
+
+        // Helper to respawn cue ball on scratch
+        const respawnCueBall = () => {
+            const playX = TABLE.OFFSET_X + TABLE.RAIL;
+            const midY = TABLE.OFFSET_Y + TABLE.HEIGHT / 2;
+            const r = TABLE.BALL_RADIUS;
+            let cx = playX + TABLE.PLAY_W * 0.25;
+            let cy = midY;
+            // Nudge if overlapping another ball
+            for (let tries = 0; tries < 25; tries++) {
+                const overlap = STATE.balls.some(b => Math.hypot(b.x - cx, b.y - cy) < b.r + r + 3);
+                if (!overlap) break;
+                cy += (tries % 2 === 0 ? 1 : -1) * 18;
+            }
+            STATE.balls.unshift(new Ball(cx, cy, r, 'white', 'cue', false, 0));
+        };
+
+        // 1. Check 8-Ball pocketed -> Immediate Win or Loss
+        if (eightPocketed) {
+            STATE.poolGameOver = true;
+            const won = hadClearedGroup && !scratched;
+            const winner = won ? shooter : otherTurn;
+            const winnerName = winner === 'player' ? STATE.playerName : STATE.aiName;
+            STATE.poolWinner = winner;
+            STATE.scores[winner] = 8;
+            if (scratched) respawnCueBall();
+            playPoolSound('applause', 1.0);
+            setStatus(won
+                ? `🎱🏆 ¡${winnerName} embocó la BOLA 8 y GANÓ la partida de Pool! (Presioná Reiniciar)`
+                : `🎱💥 ¡Falta en la Bola 8! Ganó ${winnerName}. (Presioná Reiniciar)`);
+            updateUI();
+            return;
+        }
+
+        // 2. Check fouls (scratch, missed all balls, or hit wrong group first)
+        let foul = false;
+        let foulReason = '';
+        if (scratched) {
+            foul = true;
+            foulReason = 'Bola blanca al hoyo (Scratch)';
+            respawnCueBall();
+        } else if (!STATE.firstBallHit) {
+            foul = true;
+            foulReason = 'No tocó ninguna bola';
+        } else if (myGroupBefore) {
+            const targetType = hadClearedGroup ? 'eight' : (myGroupBefore === 'solids' ? 'solid' : 'stripe');
+            if (STATE.firstBallHit !== targetType) {
+                foul = true;
+                foulReason = hadClearedGroup ? 'Debía tocar la Bola 8 primero' : `Debía tocar ${myGroupBefore === 'solids' ? 'Lisas' : 'Rayadas'} primero`;
+            }
+        }
+
+        // 3. Assign groups if table is open and a legal object ball was pocketed
+        if (!foul && !STATE.poolGroups.player) {
+            if (solidsIn.length > 0 && stripesIn.length === 0) {
+                STATE.poolGroups[shooter] = 'solids';
+                STATE.poolGroups[otherTurn] = 'stripes';
+            } else if (stripesIn.length > 0 && solidsIn.length === 0) {
+                STATE.poolGroups[shooter] = 'stripes';
+                STATE.poolGroups[otherTurn] = 'solids';
+            } else if (solidsIn.length > 0 && stripesIn.length > 0) {
+                const firstObj = pocketed.find(p => p.type === 'solid' || p.type === 'stripe');
+                const g = firstObj && firstObj.type === 'solid' ? 'solids' : 'stripes';
+                STATE.poolGroups[shooter] = g;
+                STATE.poolGroups[otherTurn] = g === 'solids' ? 'stripes' : 'solids';
+            }
+        }
+
+        // Update scoreboards to show pocketed count (0..7) for each player
+        if (STATE.poolGroups.player) {
+            STATE.scores.player = 7 - remainingOf(STATE.poolGroups.player);
+            STATE.scores.ai = 7 - remainingOf(STATE.poolGroups.ai);
+        }
+
+        const myGroupNow = STATE.poolGroups[shooter];
+        const pocketedOwn = myGroupNow
+            ? (myGroupNow === 'solids' ? solidsIn.length > 0 : stripesIn.length > 0)
+            : (solidsIn.length > 0 || stripesIn.length > 0);
+
+        if (foul) {
+            keepTurn = false;
+            STATE.poolBallInHand = true;
+            setStatus(`⚠️ Falta de ${shooterName} (${foulReason}). ¡Bola en mano para ${oppName}!`);
+        } else if (pocketedOwn) {
+            keepTurn = true;
+            STATE.poolBallInHand = false;
+            const grpLabel = myGroupNow ? (myGroupNow === 'solids' ? 'Lisas (1-7)' : 'Rayadas (9-15)') : 'Mesa abierta';
+            setStatus(`🎱 ¡Buena ${shooterName}! (${grpLabel}) — Sigue tirando.`);
+        } else {
+            keepTurn = false;
+            STATE.poolBallInHand = false;
+            setStatus(`${shooterName} no embocó. Turno de ${oppName}.`);
+        }
+
+        STATE.poolPocketedThisTurn = [];
+    } else if (STATE.gameMode === 'carambola') {
         // --- CARAMBOLA SCORING BLOCK ---
         const hitCount = cue ? cue.hasCollidedThisTurn.size : 0;
 
@@ -313,7 +426,68 @@ function findBestAIShot(cue, skill) {
     const candidates = [];
     const otherBalls = STATE.balls.filter(b => b !== cue);
 
-    if (STATE.gameMode === 'carambola') {
+    if (STATE.gameMode === 'pool') {
+        const pockets = typeof getPoolPockets === 'function' ? getPoolPockets() : [];
+        const aiGroup = STATE.poolGroups && STATE.poolGroups.ai;
+        let targets = [];
+        if (aiGroup) {
+            const tType = aiGroup === 'solids' ? 'solid' : 'stripe';
+            targets = otherBalls.filter(b => b.type === tType);
+            if (targets.length === 0) targets = otherBalls.filter(b => b.type === 'eight');
+        } else {
+            targets = otherBalls.filter(b => b.type === 'solid' || b.type === 'stripe');
+        }
+        if (targets.length === 0) targets = otherBalls;
+
+        let bestPoolShot = null;
+        let bestPoolScore = -1e9;
+
+        for (const t of targets) {
+            for (const p of pockets) {
+                const toPktX = p.x - t.x;
+                const toPktY = p.y - t.y;
+                const distTP = Math.hypot(toPktX, toPktY) || 1;
+                const ux = toPktX / distTP;
+                const uy = toPktY / distTP;
+
+                // Ghost ball position behind target ball opposite the pocket
+                const gx = t.x - ux * (cue.r + t.r);
+                const gy = t.y - uy * (cue.r + t.r);
+                const toGhostX = gx - cue.x;
+                const toGhostY = gy - cue.y;
+                const distCG = Math.hypot(toGhostX, toGhostY) || 1;
+                const gnx = toGhostX / distCG;
+                const gny = toGhostY / distCG;
+
+                // Cut angle alignment (1 = straight in, 0 = 90 deg impossible)
+                const align = gnx * ux + gny * uy;
+                if (align < 0.25) continue;
+
+                // Check if another ball blocks cue->ghost or target->pocket
+                const blocked = otherBalls.some(ob => {
+                    if (ob === t) return false;
+                    return pointToSegmentDist(ob.x, ob.y, cue.x, cue.y, gx, gy) < (cue.r + ob.r + 2) ||
+                           pointToSegmentDist(ob.x, ob.y, t.x, t.y, p.x, p.y) < (t.r + ob.r + 2);
+                });
+
+                const score = align * 120 - distCG * 0.08 - distTP * 0.12 - (blocked ? 150 : 0);
+                if (score > bestPoolScore) {
+                    bestPoolScore = score;
+                    const idealForce = Math.max(8, Math.min(20, 7 + (distCG + distTP) / 48));
+                    bestPoolShot = { angle: Math.atan2(toGhostY, toGhostX), force: idealForce, sx: 0, sy: 0 };
+                }
+            }
+        }
+
+        if (bestPoolShot) return bestPoolShot;
+        const fb = targets[0];
+        return {
+            angle: fb ? Math.atan2(fb.y - cue.y, fb.x - cue.x) : 0,
+            force: 14,
+            sx: 0,
+            sy: 0
+        };
+    } else if (STATE.gameMode === 'carambola') {
         // 1. Fine cut-angle sweep around both object balls (direct + follow/draw + side English)
         for (const t of otherBalls) {
             const baseAngle = Math.atan2(t.y - cue.y, t.x - cue.x);
@@ -389,7 +563,10 @@ function findBestAIShot(cue, skill) {
 }
 
 function triggerAITurn() {
-    if (STATE.aiThinking || STATE.currentTurn !== 'ai') return;
+    if (STATE.aiThinking || STATE.currentTurn !== 'ai' || STATE.poolGameOver) return;
+    if (STATE.gameMode === 'pool' && STATE.poolBallInHand) {
+        STATE.poolBallInHand = false;
+    }
     STATE.aiThinking = true;
 
     const skillPct = getCurrentOpponentSkill();

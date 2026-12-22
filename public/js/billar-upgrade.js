@@ -1563,7 +1563,7 @@
                 arrimeActive = false;
                 STATE.arrimeActive = false;
                 if (typeof arrimeOverlay !== 'undefined') arrimeOverlay.style.display = 'none';
-            } else if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt === 'clases') {
+            } else if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt.includes('pool') || txt === 'clases') {
                 STATE.waitingModeSelect = false;
                 forceUnlockCueState();
                 setTimeout(forceUnlockCueState, 80);
@@ -1876,6 +1876,7 @@
                 (
                     STATE.gameMode === 'carambola' ||
                     STATE.gameMode === 'casin' ||
+                    STATE.gameMode === 'pool' ||
                     STATE.gameMode === 'clases' ||
                     (STATE.gameMode === 'trucos' && STATE.trickTryMode)
                 ) &&
@@ -2094,6 +2095,28 @@
                         <a href="https://federacionargentinadebillar.org/wp-content/uploads/2025/01/REGLAS-MUNDIALES-DE-BILLAR-5-QUILLAS-12504.pdf" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 12px;background:#c9a14a;color:#160a04;font-weight:800;font-size:12px;border-radius:6px;text-decoration:none;">📄 Official 5-Quillas Rules (FAB PDF) ↗</a>
                     </div>
                 `
+            },
+            pool: {
+                es: `
+                    <h3>🎱 Pool (Bola 8) — Reglas Simples</h3>
+                    <ul>
+                        <li><strong>Objetivo:</strong> Mesa con <strong>6 troneras (hoyos)</strong> y 16 bolas: 1 blanca, 7 <strong>Lisas (1–7)</strong>, 7 <strong>Rayadas (9–15)</strong> y la <strong>Bola 8 negra</strong>.</li>
+                        <li><strong>Salida:</strong> Ambos jugadores tiran con la misma bola blanca. El primero que emboca una bola elige grupo (Lisas o Rayadas).</li>
+                        <li><strong>Turnos:</strong> Mientras emboques bolas de tu grupo sin cometer falta, <strong>seguís tirando</strong>.</li>
+                        <li><strong>Faltas (Bola en Mano):</strong> Si embocás la blanca (<em>scratch</em>) o no tocás primero una bola de tu grupo, el rival coloca la blanca donde quiera con el mouse y hace clic para ubicarla.</li>
+                        <li><strong>Cómo ganar:</strong> Embocá las 7 bolas de tu grupo y luego embocá la <strong>Bola 8</strong>. <em>(Si embocás la 8 antes de tiempo o hacés falta con ella, perdés.)</em></li>
+                    </ul>
+                `,
+                en: `
+                    <h3>🎱 8-Ball Pool — Simple Rules</h3>
+                    <ul>
+                        <li><strong>Objective:</strong> Played on a <strong>6-pocket</strong> table with 16 balls: 1 white cue ball, 7 <strong>Solids (1–7)</strong>, 7 <strong>Stripes (9–15)</strong>, and the black <strong>8-Ball</strong>.</li>
+                        <li><strong>Claiming a Group:</strong> Both players shoot the white cue ball. The first legal ball pocketed assigns your group (Solids or Stripes).</li>
+                        <li><strong>Turns:</strong> Keep shooting as long as you legally pocket your own group's balls.</li>
+                        <li><strong>Fouls (Ball in Hand):</strong> Pocketing the white ball (<em>scratch</em>) or failing to hit your own group first gives your opponent Ball in Hand—move the cue ball with the mouse and click once to place it.</li>
+                        <li><strong>Winning:</strong> Clear all 7 of your balls, then pocket the <strong>8-Ball</strong> to win. <em>(Pocketing the 8-Ball early or scratching on it loses immediately.)</em></li>
+                    </ul>
+                `
             }
         };
 
@@ -2107,6 +2130,7 @@
                         <div class="bt-pill-group">
                             <button type="button" class="bt-pill active" data-game="carambola">Carambola</button>
                             <button type="button" class="bt-pill" data-game="casin">Casín</button>
+                            <button type="button" class="bt-pill" data-game="pool">Pool</button>
                         </div>
                         <div class="bt-pill-group">
                             <button type="button" class="bt-pill active" data-lang="es">ES</button>
@@ -2165,7 +2189,7 @@
         rulesBtn.textContent = '📖 Reglas';
         rulesBtn.title = 'Reglas simples (Español / English)';
         rulesBtn.addEventListener('click', () => {
-            rulesGame = (STATE.gameMode === 'casin') ? 'casin' : 'carambola';
+            rulesGame = (STATE.gameMode === 'pool') ? 'pool' : ((STATE.gameMode === 'casin') ? 'casin' : 'carambola');
             renderRules();
             overlay.style.display = 'flex';
         });
@@ -2776,79 +2800,39 @@
         function playCappuccinoSteam(isCortado) {
             const ac = ensureBarAudioCtx();
             if (!ac || !barAmbientOn) return;
-            const dur = isCortado ? (1.3 + Math.random() * 0.6) : (3.4 + Math.random() * 1.2);
+            const dur = isCortado ? (1.2 + Math.random() * 0.5) : (2.6 + Math.random() * 0.9);
             const now = ac.currentTime;
             const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate);
             const d = buf.getChannelData(0);
-            // Pink-ish noise for warmer, deeper body instead of harsh tap-water white noise
-            let b0 = 0, b1 = 0, b2 = 0;
+            // Soft, airy white/pink blend for a gentle "sssshhhhh" steam hiss
+            let prev = 0;
             for (let i = 0; i < d.length; i++) {
                 const w = Math.random() * 2 - 1;
-                b0 = 0.996 * b0 + w * 0.05;
-                b1 = 0.980 * b1 + w * 0.07;
-                b2 = 0.920 * b2 + w * 0.12;
-                d[i] = (b0 + b1 + b2) * 0.95;
+                prev = 0.55 * prev + 0.45 * w;
+                d[i] = prev * 0.65;
             }
 
-            // Layer 1: Deep submerged-in-milk throaty rumble (320-580 Hz) with gentle bubble LFO
-            const srcLow = ac.createBufferSource();
-            srcLow.buffer = buf;
+            const src = ac.createBufferSource();
+            src.buffer = buf;
 
-            const lowFilter = ac.createBiquadFilter();
-            lowFilter.type = 'bandpass';
-            // Brief open-air hiss at start (0.2s), then drops deep as wand submerges into milk
-            lowFilter.frequency.setValueAtTime(1100, now);
-            lowFilter.frequency.exponentialRampToValueAtTime(340, now + 0.25);
-            lowFilter.frequency.linearRampToValueAtTime(480, now + dur * 0.7);
-            lowFilter.frequency.linearRampToValueAtTime(290, now + dur);
-            lowFilter.Q.value = 1.9;
+            const hissFilter = ac.createBiquadFilter();
+            hissFilter.type = 'bandpass';
+            hissFilter.frequency.setValueAtTime(3400, now);
+            hissFilter.frequency.linearRampToValueAtTime(2700, now + dur * 0.7);
+            hissFilter.frequency.linearRampToValueAtTime(2100, now + dur);
+            hissFilter.Q.value = 1.1;
 
-            const lowGain = ac.createGain();
-            lowGain.gain.setValueAtTime(0.0001, now);
-            lowGain.gain.linearRampToValueAtTime(0.55, now + 0.28);
-            lowGain.gain.setValueAtTime(0.48, now + dur * 0.78);
-            lowGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            const hissGain = ac.createGain();
+            hissGain.gain.setValueAtTime(0.0001, now);
+            hissGain.gain.linearRampToValueAtTime(0.14, now + 0.22);
+            hissGain.gain.setValueAtTime(0.12, now + dur * 0.72);
+            hissGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
-            // Subtle milk-bubbling modulation (9-13 Hz)
-            const lfo = ac.createOscillator();
-            const lfoGain = ac.createGain();
-            lfo.frequency.value = 9 + Math.random() * 4;
-            lfoGain.gain.value = 65;
-            lfo.connect(lfoGain);
-            lfoGain.connect(lowFilter.frequency);
-
-            srcLow.connect(lowFilter);
-            lowFilter.connect(lowGain);
-            lowGain.connect(barMasterGain);
-
-            // Layer 2: Soft muffled steam texture (950-1350 Hz)
-            const srcMid = ac.createBufferSource();
-            srcMid.buffer = buf;
-
-            const midFilter = ac.createBiquadFilter();
-            midFilter.type = 'bandpass';
-            midFilter.frequency.setValueAtTime(1750, now);
-            midFilter.frequency.exponentialRampToValueAtTime(1050, now + 0.28);
-            midFilter.frequency.linearRampToValueAtTime(1250, now + dur * 0.75);
-            midFilter.frequency.linearRampToValueAtTime(850, now + dur);
-            midFilter.Q.value = 2.2;
-
-            const midGain = ac.createGain();
-            midGain.gain.setValueAtTime(0.0001, now);
-            midGain.gain.linearRampToValueAtTime(0.18, now + 0.22);
-            midGain.gain.setValueAtTime(0.14, now + dur * 0.75);
-            midGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-            srcMid.connect(midFilter);
-            midFilter.connect(midGain);
-            midGain.connect(barMasterGain);
-
-            srcLow.start(now);
-            srcMid.start(now);
-            lfo.start(now);
-            srcLow.stop(now + dur + 0.05);
-            srcMid.stop(now + dur + 0.05);
-            lfo.stop(now + dur + 0.05);
+            src.connect(hissFilter);
+            hissFilter.connect(hissGain);
+            hissGain.connect(barMasterGain);
+            src.start(now);
+            src.stop(now + dur + 0.05);
         }
 
         // Soft, unintelligible distant bar chatter (2-3 overlapping murmured voices across the room)
@@ -3593,7 +3577,7 @@
 
         function refreshStakesUI() {
             window.BT_STAKES_MODE = stakesMode;
-            const isMatchMode = STATE.gameMode === 'carambola' || STATE.gameMode === 'casin';
+            const isMatchMode = STATE.gameMode === 'carambola' || STATE.gameMode === 'casin' || STATE.gameMode === 'pool';
             stakesSign.style.display = isMatchMode ? 'block' : 'none';
             const uSkill = getCurrentPlayerSkill();
 

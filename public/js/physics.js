@@ -651,3 +651,30 @@ function simulateTrickTelestrator(cueBall, angle, force, sx, sy, curve = 0, maxF
 
     return { simBalls, markers };
 }
+
+function checkPoolPockets() {
+    if (STATE.gameMode !== 'pool' || typeof getPoolPockets !== 'function') return;
+    const pockets = getPoolPockets();
+    for (let i = STATE.balls.length - 1; i >= 0; i--) {
+        const b = STATE.balls[i];
+        for (const p of pockets) {
+            if (Math.hypot(b.x - p.x, b.y - p.y) < p.r + b.r * 0.75) {
+                STATE.balls.splice(i, 1);
+                const info = {
+                    num: b.poolNum || 0,
+                    type: b.type,
+                    isCue: b.type === 'cue',
+                    isEight: b.type === 'eight'
+                };
+                if (!Array.isArray(STATE.poolPocketedThisTurn)) STATE.poolPocketedThisTurn = [];
+                STATE.poolPocketedThisTurn.push(info);
+                if (!info.isCue) {
+                    if (!Array.isArray(STATE.poolPocketed)) STATE.poolPocketed = [];
+                    STATE.poolPocketed.push(info.num);
+                }
+                playPoolSound('pocket', 0.85);
+                break;
+            }
+        }
+    }
+}

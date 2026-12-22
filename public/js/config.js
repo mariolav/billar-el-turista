@@ -78,6 +78,25 @@ const TABLE = {
 };
 TABLE.PLAY_W = TABLE.WIDTH - TABLE.RAIL * 2;
 TABLE.PLAY_H = TABLE.HEIGHT - TABLE.RAIL * 2;
+TABLE.POCKET_RADIUS = 13;
+
+function getPoolPockets() {
+    const left = TABLE.OFFSET_X + TABLE.RAIL;
+    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL;
+    const top = TABLE.OFFSET_Y + TABLE.RAIL;
+    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL;
+    const midX = TABLE.OFFSET_X + TABLE.WIDTH / 2;
+    const cr = TABLE.POCKET_RADIUS + 1; // 14px corner hole
+    const sr = TABLE.POCKET_RADIUS;     // 13px side hole
+    return [
+        { x: left - 4,  y: top - 4,    r: cr, kind: 'corner' },
+        { x: midX,      y: top - 7,    r: sr, kind: 'side'   },
+        { x: right + 4, y: top - 4,    r: cr, kind: 'corner' },
+        { x: left - 4,  y: bottom + 4, r: cr, kind: 'corner' },
+        { x: midX,      y: bottom + 7, r: sr, kind: 'side'   },
+        { x: right + 4, y: bottom + 4, r: cr, kind: 'corner' }
+    ];
+}
 
 const STATE = {
     gameMode: 'carambola',       // 'carambola' | 'casin' | 'clases'
@@ -120,7 +139,13 @@ const STATE = {
     firstBallHit: null,
     cueHitPinFoul: false,
     pinsFallenThisTurn: [],
-    lastShotDebug: null
+    lastShotDebug: null,
+    poolGroups: { player: null, ai: null },
+    poolPocketed: [],
+    poolPocketedThisTurn: [],
+    poolBallInHand: false,
+    poolGameOver: false,
+    poolWinner: null
 };
 
 STATE.playerName = loadPlayerName(STATE.opponents);
@@ -205,6 +230,19 @@ function playPoolSound(type, intensity = 0.7) {
             gain.connect(audioCtx.destination);
             osc.start(now);
             osc.stop(now + 0.055);
+
+        } else if (type === 'pocket') {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(160, now);
+            osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+            gain.gain.setValueAtTime(vol * 0.55, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.17);
 
         } else if (type === 'cushion') {
             const osc = audioCtx.createOscillator();

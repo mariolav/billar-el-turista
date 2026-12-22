@@ -82,8 +82,9 @@ function syncBallColorDropdown() {
     if (trickSel) trickSel.style.display = isTrucos ? 'inline-block' : 'none';
     if (demoBtn) demoBtn.style.display = isTrucos ? 'inline-block' : 'none';
     if (tryBtn) tryBtn.style.display = isTrucos ? 'inline-block' : 'none';
-    if (sel) sel.style.display = isPractice ? 'none' : 'inline-block';
-    if (setSel) setSel.style.display = isPractice ? 'none' : 'inline-block';
+    const isPool = STATE.gameMode === 'pool';
+    if (sel) sel.style.display = (isPractice || isPool) ? 'none' : 'inline-block';
+    if (setSel) setSel.style.display = (isPractice || isPool) ? 'none' : 'inline-block';
     if (oppSel) oppSel.style.display = isPractice ? 'none' : 'inline-block';
     if (playersBtn) playersBtn.style.display = isPractice ? 'none' : 'inline-block';
     if (scoreBox) scoreBox.style.display = isPractice ? 'none' : 'flex';
@@ -139,6 +140,8 @@ function setMode(mode) {
     STATE.trickTryMode = false;
     document.getElementById('btn-carambola').classList.toggle('active', mode === 'carambola');
     document.getElementById('btn-casin').classList.toggle('active', mode === 'casin');
+    const btnPool = document.getElementById('btn-pool');
+    if (btnPool) btnPool.classList.toggle('active', mode === 'pool');
     document.getElementById('btn-clases').classList.toggle('active', mode === 'clases');
     const btnTrucos = document.getElementById('btn-trucos');
     if (btnTrucos) btnTrucos.classList.toggle('active', mode === 'trucos');
@@ -552,6 +555,14 @@ function resetTable() {
     STATE.firstBallHit = null;
     STATE.cueHitPinFoul = false;
     STATE.pinsFallenThisTurn = [];
+    STATE.poolPocketedThisTurn = [];
+    STATE.poolBallInHand = false;
+    STATE.poolGroups = { player: null, ai: null };
+    STATE.poolPocketed = [];
+    STATE.poolPocketedThisTurn = [];
+    STATE.poolBallInHand = false;
+    STATE.poolGameOver = false;
+    STATE.poolWinner = null;
     STATE.lastShotDebug = null;
 	STATE.trickTelestrator = null;
     STATE.isPaused = false;
@@ -572,6 +583,42 @@ function resetTable() {
     if (STATE.gameMode === 'trucos') {
         document.getElementById('palitos-display').style.display = 'none';
         setupTrick(midX, midY, r);
+        updateUI();
+        return;
+    }
+
+    if (STATE.gameMode === 'pool') {
+        document.getElementById('palitos-display').style.display = 'none';
+        const playX = TABLE.OFFSET_X + TABLE.RAIL;
+        const cueX = playX + TABLE.PLAY_W * 0.25;
+        const apexX = playX + TABLE.PLAY_W * 0.72;
+        const pr = Math.max(10.5, r - 0.5);
+
+        // White cue ball
+        STATE.balls.push(new Ball(cueX, midY, pr, 'white', 'cue', false, 0));
+
+        // Official 8-ball triangle rack: 8 in center (row 3), 1 solid & 1 stripe in back corners
+        const rackNums = [
+            1,
+            9, 2,
+            10, 8, 3,
+            4, 11, 12, 5,
+            13, 6, 14, 7, 15
+        ];
+        const dx = pr * 2 * Math.cos(Math.PI / 6) + 0.6;
+        const dy = pr * 2 + 0.6;
+        let idx = 0;
+        for (let row = 0; row < 5; row++) {
+            const x = apexX + row * dx;
+            const startY = midY - (row * dy) / 2;
+            for (let col = 0; col <= row; col++) {
+                const num = rackNums[idx++];
+                const type = num === 8 ? 'eight' : (num < 8 ? 'solid' : 'stripe');
+                STATE.balls.push(new Ball(x, startY + col * dy, pr, 'white', type, false, num));
+            }
+        }
+
+        setStatus(`🎱 Pool (Bola 8) contra ${STATE.aiName}. ¡Rompé el triángulo!`);
         updateUI();
         return;
     }
@@ -795,6 +842,16 @@ canvas.addEventListener('mousemove', (e) => {
         return;
     }
 
+    // Ball-in-Hand placement in Pool mode: move cue ball with mouse, click once to place
+    if (STATE.gameMode === 'pool' && STATE.poolBallInHand && STATE.currentTurn === 'player' && !isMoving() && !STATE.shotInProgress) {
+        const cue = getActiveCueBall();
+        if (cue) {
+            clampBallToFelt(cue, mx, my);
+            canvas.style.cursor = 'grabbing';
+        }
+        return;
+    }
+
     if (STATE.gameMode === 'clases' && !isMoving() && !STATE.shotInProgress && !STATE.isCharging) {
         canvas.style.cursor = findBallAtPoint(mx, my) ? 'grab' : 'crosshair';
     } else {
@@ -897,6 +954,20 @@ canvas.addEventListener('mousedown', (e) => {
     }
     if (e.button !== 0) return;
     if (STATE.waitingModeSelect) return;
+
+    // In Pool mode with Ball-in-Hand, first click places the cue ball on the felt
+    if (STATE.gameMode === 'pool' && STATE.poolBallInHand && STATE.currentTurn === 'player' && !isMoving() && !STATE.shotInProgress) {
+        const rect = canvas.getBoundingClientRect();
+        const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+        const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+        const cue = getActiveCueBall();
+        if (cue) clampBallToFelt(cue, mx, my);
+        STATE.poolBallInHand = false;
+        canvas.style.cursor = '';
+        setStatus('🎱 Bola blanca colocada. Apuntá y tirá.');
+        return;
+    }
+    if (STATE.gameMode === 'pool' && STATE.poolGameOver) return;
 
     // In Clases mode, clicking directly on any ball lets you drag & reposition it
     if (STATE.gameMode === 'clases' && !isMoving() && !STATE.shotInProgress) {
@@ -1422,7 +1493,8 @@ let _bgCache = null;
 let _bgCacheKey = '';
 
 function ensureBackgroundCache() {
-    const key = `${canvas.width}x${canvas.height}_${TABLE.OFFSET_X}_${TABLE.OFFSET_Y}_${STATE.gameMode === 'casin' ? 'casin' : 'caram'}`;
+    const bgMode = STATE.gameMode === 'pool' ? 'pool' : (STATE.gameMode === 'casin' ? 'casin' : 'caram');
+    const key = `${canvas.width}x${canvas.height}_${TABLE.OFFSET_X}_${TABLE.OFFSET_Y}_${bgMode}`;
     if (_bgCache && _bgCacheKey === key) return _bgCache;
 
     _bgCache = document.createElement('canvas');
@@ -1486,17 +1558,144 @@ function ensureBackgroundCache() {
     bctx.closePath();
     bctx.fill();
 
-    // Permanent 5-pin cross spots
-    bctx.fillStyle = 'rgba(235, 218, 170, 0.45)';
     const midX = TABLE.OFFSET_X + TABLE.WIDTH / 2;
     const midY = TABLE.OFFSET_Y + TABLE.HEIGHT / 2;
-    const d = 24;
-    [[midX, midY], [midX - d, midY], [midX + d, midY], [midX, midY - d], [midX, midY + d]].forEach(([sx, sy]) => {
-        bctx.beginPath(); bctx.arc(sx, sy, 1.8, 0, Math.PI * 2); bctx.fill();
-    });
+
+    if (STATE.gameMode === 'pool' && typeof getPoolPockets === 'function') {
+        // Dedicated realistic Pool table: bright tournament felt, angled cushion jaws, chrome castings & recessed pockets
+        const ox = TABLE.OFFSET_X;
+        const oy = TABLE.OFFSET_Y;
+        const tw = TABLE.WIDTH;
+        const th = TABLE.HEIGHT;
+        const rail = TABLE.RAIL;
+        const playX = ox + rail;
+        const playY = oy + rail;
+        const playW = TABLE.PLAY_W;
+        const playH = TABLE.PLAY_H;
+        const headX = playX + playW * 0.25;
+        const footX = playX + playW * 0.72;
+
+        // 1. Richer tournament-green pool felt with subtle overhead lamp glow
+        const feltGrad = bctx.createRadialGradient(midX, midY, 40, midX, midY, playW * 0.62);
+        feltGrad.addColorStop(0, '#1f7a3f');
+        feltGrad.addColorStop(0.7, '#155e2e');
+        feltGrad.addColorStop(1, '#0e4420');
+        bctx.fillStyle = feltGrad;
+        bctx.fillRect(playX, playY, playW, playH);
+
+        // 2. Subtle headstring line & foot spot
+        bctx.strokeStyle = 'rgba(255, 250, 230, 0.12)';
+        bctx.lineWidth = 1.2;
+        bctx.beginPath();
+        bctx.moveTo(headX, playY + 6);
+        bctx.lineTo(headX, playY + playH - 6);
+        bctx.stroke();
+
+        bctx.beginPath();
+        bctx.arc(footX, midY, 2.4, 0, Math.PI * 2);
+        bctx.fillStyle = 'rgba(248, 244, 226, 0.65)';
+        bctx.fill();
+
+        // 3. Six recessed pockets + angled green cushion rails (like a real American Pool table)
+        const pockets = getPoolPockets();
+        const cGap = 24; // corner jaw opening
+        const sGap = 20; // side jaw opening
+        const cushThick = 9;
+
+        // Draw dark pocket wells first (recessed underneath the rails)
+        bctx.save();
+        bctx.beginPath();
+        bctx.rect(ox + 3, oy + 3, tw - 6, th - 6);
+        bctx.clip();
+
+        for (const p of pockets) {
+            // Chrome/steel outer pocket casting on the wood rail
+            bctx.beginPath();
+            bctx.arc(p.x, p.y, p.r + 5, 0, Math.PI * 2);
+            const metal = bctx.createLinearGradient(p.x - p.r, p.y - p.r, p.x + p.r, p.y + p.r);
+            metal.addColorStop(0, '#c8cdd2');
+            metal.addColorStop(0.5, '#6e7378');
+            metal.addColorStop(1, '#2a2d30');
+            bctx.fillStyle = metal;
+            bctx.fill();
+
+            // Dark leather liner + deep drop hole
+            const pg = bctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r + 1);
+            pg.addColorStop(0, '#020202');
+            pg.addColorStop(0.75, '#0b0b0b');
+            pg.addColorStop(1, '#262626');
+            bctx.beginPath();
+            bctx.arc(p.x, p.y, p.r + 1, 0, Math.PI * 2);
+            bctx.fillStyle = pg;
+            bctx.fill();
+        }
+        bctx.restore();
+
+        // 4. Angled green cushion rails (6 beveled segments leaving clean pocket throats)
+        const drawCushion = (pts, shadeColor) => {
+            bctx.beginPath();
+            bctx.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) bctx.lineTo(pts[i][0], pts[i][1]);
+            bctx.closePath();
+            bctx.fillStyle = shadeColor;
+            bctx.fill();
+            bctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            bctx.lineWidth = 1;
+            bctx.stroke();
+        };
+
+        // Top-Left & Top-Right cushions
+        drawCushion([
+            [playX + cGap, playY - 3],
+            [midX - sGap, playY - 3],
+            [midX - sGap - 5, playY + cushThick],
+            [playX + cGap + 8, playY + cushThick]
+        ], '#176b33');
+        drawCushion([
+            [midX + sGap, playY - 3],
+            [playX + playW - cGap, playY - 3],
+            [playX + playW - cGap - 8, playY + cushThick],
+            [midX + sGap + 5, playY + cushThick]
+        ], '#176b33');
+
+        // Bottom-Left & Bottom-Right cushions
+        drawCushion([
+            [playX + cGap, playY + playH + 3],
+            [midX - sGap, playY + playH + 3],
+            [midX - sGap - 5, playY + playH - cushThick],
+            [playX + cGap + 8, playY + playH - cushThick]
+        ], '#1b7a3b');
+        drawCushion([
+            [midX + sGap, playY + playH + 3],
+            [playX + playW - cGap, playY + playH + 3],
+            [playX + playW - cGap - 8, playY + playH - cushThick],
+            [midX + sGap + 5, playY + playH - cushThick]
+        ], '#1b7a3b');
+
+        // Left & Right cushions
+        drawCushion([
+            [playX - 3, playY + cGap],
+            [playX - 3, playY + playH - cGap],
+            [playX + cushThick, playY + playH - cGap - 8],
+            [playX + cushThick, playY + cGap + 8]
+        ], '#166630');
+        drawCushion([
+            [playX + playW + 3, playY + cGap],
+            [playX + playW + 3, playY + playH - cGap],
+            [playX + playW - cushThick, playY + playH - cGap - 8],
+            [playX + playW - cushThick, playY + cGap + 8]
+        ], '#1b7a3b');
+    } else {
+        // Permanent 5-pin cross spots
+        bctx.fillStyle = 'rgba(235, 218, 170, 0.45)';
+        const d = 24;
+        [[midX, midY], [midX - d, midY], [midX + d, midY], [midX, midY - d], [midX, midY + d]].forEach(([sx, sy]) => {
+            bctx.beginPath(); bctx.arc(sx, sy, 1.8, 0, Math.PI * 2); bctx.fill();
+        });
+    }
 
     // Official 5-spot Carambola markings + faint salida line (cached in background)
-    if (STATE.gameMode !== 'casin') {
+    if (STATE.gameMode !== 'casin' && STATE.gameMode !== 'pool') {
         const playX = TABLE.OFFSET_X + TABLE.RAIL;
         const playY = TABLE.OFFSET_Y + TABLE.RAIL;
         const playW = TABLE.PLAY_W;
@@ -1643,9 +1842,42 @@ function draw() {
 
     // Cue stick & laser aim (Player or AI)
     const cue = getActiveCueBall();
+    // Pool HUD badge (shows Lisas vs Rayadas & Ball-in-Hand prompt)
+    if (STATE.gameMode === 'pool') {
+        const pGrp = STATE.poolGroups && STATE.poolGroups.player;
+        const aGrp = STATE.poolGroups && STATE.poolGroups.ai;
+        const pTxt = pGrp ? (pGrp === 'solids' ? 'LISAS (1-7)' : 'RAYADAS (9-15)') : 'MESA ABIERTA';
+        const aTxt = aGrp ? (aGrp === 'solids' ? 'LISAS (1-7)' : 'RAYADAS (9-15)') : 'MESA ABIERTA';
+        ctx.save();
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(18, 9, 4, 0.82)';
+        const hudW = 360;
+        const hudX = TABLE.OFFSET_X + (TABLE.WIDTH - hudW) / 2;
+        const hudY = TABLE.OFFSET_Y - 26;
+        ctx.fillRect(hudX, hudY, hudW, 20);
+        ctx.strokeStyle = '#c9a14a';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(hudX, hudY, hudW, 20);
+        ctx.fillStyle = '#f5d27a';
+        ctx.fillText(`🎱 ${STATE.playerName}: ${pTxt}   |   ${STATE.aiName}: ${aTxt}`, TABLE.OFFSET_X + TABLE.WIDTH / 2, hudY + 13);
+
+        if (STATE.poolBallInHand && STATE.currentTurn === 'player' && cue && !isMoving()) {
+            ctx.beginPath();
+            ctx.arc(cue.x, cue.y, cue.r + 7, 0, Math.PI * 2);
+            ctx.strokeStyle = '#7dff9b';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 3]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        ctx.restore();
+    }
+
     const canShowPlayerCueMode =
         STATE.gameMode === 'carambola' ||
         STATE.gameMode === 'casin' ||
+        (STATE.gameMode === 'pool' && !STATE.poolBallInHand && !STATE.poolGameOver) ||
         STATE.gameMode === 'clases' ||
         (STATE.gameMode === 'trucos' && STATE.trickTryMode);
     if (STATE.waitingModeSelect) {
@@ -1845,6 +2077,7 @@ window.vcrStepForward = function () {
             });
             resolveBallCollisions();
             checkPinCollisions();
+            if (typeof checkPoolPockets === 'function') checkPoolPockets();
         }
         captureVcrFrame();
         setStatus(`⏭ VCR Paso a paso (${STATE.vcrIndex + 1}/${STATE.vcrHistory.length}) — Pausado`);
@@ -1930,6 +2163,7 @@ function loop(timestamp) {
                 }
             }
             checkPinCollisions();
+            if (typeof checkPoolPockets === 'function') checkPoolPockets();
         }
 
         if (STATE.shotInProgress && (STATE.gameMode === 'trucos' || STATE.gameMode === 'clases')) {

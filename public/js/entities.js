@@ -1,5 +1,16 @@
+const POOL_BALL_COLORS = {
+    1: '#f2c318', 9: '#f2c318',
+    2: '#1d5ec4', 10: '#1d5ec4',
+    3: '#d62828', 11: '#d62828',
+    4: '#5b2c86', 12: '#5b2c86',
+    5: '#f06a1a', 13: '#f06a1a',
+    6: '#177a42', 14: '#177a42',
+    7: '#7d1c24', 15: '#7d1c24',
+    8: '#181818'
+};
+
 class Ball {
-    constructor(x, y, r, color, type, hasProDots = false) {
+    constructor(x, y, r, color, type, hasProDots = false, poolNum = null) {
         this.x = x;
         this.y = y;
         this.vx = 0;
@@ -8,6 +19,7 @@ class Ball {
         this.color = color;
         this.type = type;
         this.hasProDots = hasProDots;
+        this.poolNum = poolNum;
         this.hasCollidedThisTurn = new Set();
         this.spinX = 0;
         this.spinY = 0;
@@ -94,6 +106,17 @@ class Ball {
         const top = TABLE.OFFSET_Y + TABLE.RAIL + this.r;
         const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - this.r;
 
+        // In Pool mode, let balls enter the 6 pocket jaws cleanly without bouncing off the rail
+        if (STATE.gameMode === 'pool' && typeof getPoolPockets === 'function') {
+            const pockets = getPoolPockets();
+            for (const p of pockets) {
+                const d = Math.hypot(this.x - p.x, this.y - p.y);
+                if (d < p.r + this.r * 1.35) {
+                    return;
+                }
+            }
+        }
+
         // Corrected 4-cushion side-spin (English) rebound
         const speed = Math.hypot(this.vx, this.vy);
         const english = this.spinX * Math.max(1.8, speed * 0.42);
@@ -178,6 +201,52 @@ class Ball {
             grad.addColorStop(0, '#fff29c');
             grad.addColorStop(0.6, '#e5b81b');
             grad.addColorStop(1, '#9c7308');
+        }
+
+        if (this.poolNum !== null && this.poolNum > 0) {
+            const pColor = POOL_BALL_COLORS[this.poolNum] || '#d62828';
+            const isStripe = this.poolNum >= 9;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+            ctx.clip();
+
+            if (isStripe) {
+                // Ivory/white base with colored center stripe
+                ctx.fillStyle = '#f5f1e6';
+                ctx.fillRect(this.x - this.r, this.y - this.r, this.r * 2, this.r * 2);
+                ctx.fillStyle = pColor;
+                ctx.fillRect(this.x - this.r, this.y - this.r * 0.56, this.r * 2, this.r * 1.12);
+            } else {
+                ctx.fillStyle = pColor;
+                ctx.fillRect(this.x - this.r, this.y - this.r, this.r * 2, this.r * 2);
+            }
+
+            // 3D sphere shading overlay
+            const shade = ctx.createRadialGradient(
+                this.x - this.r * 0.32, this.y - this.r * 0.32, this.r * 0.08,
+                this.x, this.y, this.r
+            );
+            shade.addColorStop(0, 'rgba(255,255,255,0.42)');
+            shade.addColorStop(0.55, 'rgba(255,255,255,0.0)');
+            shade.addColorStop(1, 'rgba(0,0,0,0.45)');
+            ctx.fillStyle = shade;
+            ctx.fillRect(this.x - this.r, this.y - this.r, this.r * 2, this.r * 2);
+
+            // White number circle + number
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.r * 0.48, 0, Math.PI * 2);
+            ctx.fillStyle = '#faf7f0';
+            ctx.fill();
+            ctx.fillStyle = '#111111';
+            ctx.font = `bold ${Math.round(this.r * 0.78)}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(String(this.poolNum), this.x, this.y + 0.6);
+            ctx.restore();
+            ctx.restore();
+            return;
         }
 
         ctx.beginPath();
