@@ -2007,8 +2007,62 @@ function renderPlayersList() {
             <input type="range" min="10" max="100" step="1" value="${p.skill}"
                 oninput="updatePlayerSkill(${idx}, this.value)">
             <span class="player-skill-val" id="skill-val-${idx}">${p.skill}%</span>
+            <button type="button" class="btn-mode" style="padding:2px 6px;font-size:11px;margin-left:4px;" title="Cambiar nombre" onclick="renamePlayer(${idx})">✏️</button>
+            <button type="button" class="btn-reset" style="padding:2px 6px;font-size:11px;margin-left:2px;" title="Eliminar jugador" onclick="deletePlayer(${idx})">🗑️</button>
         </div>
     `).join('');
+}
+
+function renamePlayer(idx) {
+    const p = STATE.opponents[idx];
+    if (!p) return;
+    const newName = prompt('Nuevo nombre para el jugador:', p.name);
+    if (!newName) return;
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    if (STATE.opponents.some((other, i) => i !== idx && other.name.toLowerCase() === trimmed.toLowerCase())) {
+        alert('Ya existe un jugador con ese nombre.');
+        return;
+    }
+    const oldName = p.name;
+    p.name = trimmed;
+    if (STATE.playerName === oldName) {
+        STATE.playerName = trimmed;
+        savePlayerName();
+    }
+    if (STATE.aiName === oldName) {
+        STATE.aiName = trimmed;
+    }
+    saveOpponents();
+    renderPlayersList();
+    populatePlayerSelect();
+    populateOpponentSelect();
+    updateUI();
+}
+
+function deletePlayer(idx) {
+    if (STATE.opponents.length <= 2) {
+        alert('Debe quedar al menos 2 jugadores en la lista.');
+        return;
+    }
+    const p = STATE.opponents[idx];
+    if (!p) return;
+    if (!confirm(`¿Eliminar a "${p.name}" de la lista de jugadores?`)) return;
+    const removedName = p.name;
+    STATE.opponents.splice(idx, 1);
+    if (STATE.playerName === removedName) {
+        STATE.playerName = STATE.opponents[0].name;
+        savePlayerName();
+    }
+    if (STATE.aiName === removedName) {
+        const nextOpp = STATE.opponents.find(o => o.name !== STATE.playerName) || STATE.opponents[0];
+        STATE.aiName = nextOpp.name;
+    }
+    saveOpponents();
+    renderPlayersList();
+    populatePlayerSelect();
+    populateOpponentSelect();
+    updateUI();
 }
 
 function updatePlayerSkill(idx, val) {

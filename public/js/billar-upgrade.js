@@ -1086,6 +1086,7 @@
         window.addEventListener('pointerdown', () => {
             warmHtmlAudio();
             startBarAmbientIfEnabled();
+            startSpicaIfEnabled();
             if (!audioUnlocked) {
                 audioUnlocked = true;
                 if (!STATE.waitingModeSelect && STATE.currentTurn && lastAnnouncedTurn === null) {
@@ -1354,36 +1355,81 @@
             }
         });
 
-        // Voice Picker Modal (choose & test Rioplatense / Spanish voices)
+        // Per-Character Voice Settings (Manolo, Radio Spica, Parroquianos, Clientas)
+        const CHAR_VOICES_KEY = 'bt_char_voices';
+        let charVoices = {};
+        try { charVoices = JSON.parse(localStorage.getItem(CHAR_VOICES_KEY) || '{}') || {}; }
+        catch (e) { charVoices = {}; }
+
+        function saveCharVoices() {
+            try { localStorage.setItem(CHAR_VOICES_KEY, JSON.stringify(charVoices)); } catch (e) {}
+        }
+
+        const VOICE_ROLES = [
+            { id: 'manolo', label: '🍽️ Manolo (Mozo)', sample: '¡Toto! ¡Marche un capuchino para la mesa del fondo!' },
+            { id: 'radio', label: '📻 Radio Spica', sample: '¡Gooooooooool! ¡Gooooool de Peñarol en el Estadio Centenario!' },
+            { id: 'regulars', label: '🍺 Parroquianos', sample: 'Che, qué belleza Piriápolis, está lindo para la playa hoy.' },
+            { id: 'female', label: '👩 Clientas', sample: 'Jajaja, mirá vos qué bárbaro, qué lindo día se puso hoy.' }
+        ];
+        let activeVoiceRoleTab = 'manolo';
+
+        // Voice Picker Modal (choose & test voices per character)
         const voicePickerOverlay = document.createElement('div');
         voicePickerOverlay.id = 'bt-voice-overlay';
         voicePickerOverlay.style.cssText = 'position:fixed;inset:0;z-index:2550;background:rgba(10,5,2,0.82);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;';
         voicePickerOverlay.innerHTML = `
-            <div id="bt-rules-modal" style="width:min(520px,95vw);max-height:82vh;">
+            <div id="bt-rules-modal" style="width:min(560px,95vw);max-height:84vh;">
                 <div class="bt-rules-head">
-                    <span class="bt-rules-title">🗣️ ELEGIR VOZ (Río de la Plata / Español)</span>
+                    <span class="bt-rules-title">🗣️ VOCES POR PERSONAJE</span>
                     <button type="button" class="bt-close-btn" id="bt-voice-close">✕</button>
                 </div>
                 <div class="bt-rules-body" style="padding:14px 16px;">
-                    <div style="font-size:12px;color:#d7c099;margin-bottom:10px;">
-                        Tip: En <strong>Microsoft Edge</strong> tenés voces naturales gratis de <strong>Uruguay (Mateo)</strong> y <strong>Argentina (Tomás)</strong>.
+                    <div id="bt-voice-role-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"></div>
+                    <div style="font-size:11.5px;color:#d7c099;margin-bottom:10px;">
+                        Elegí una voz distinta para cada personaje. Tip: en <strong>Microsoft Edge</strong> tenés varias voces naturales (Mateo, Tomás, Álvaro, Elena, etc.).
                     </div>
-                    <div id="bt-voice-list" style="display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto;"></div>
+                    <div id="bt-voice-list" style="display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow-y:auto;"></div>
                 </div>
             </div>
         `;
         document.body.appendChild(voicePickerOverlay);
 
         function renderVoiceList() {
+            const tabsEl = document.getElementById('bt-voice-role-tabs');
             const listEl = document.getElementById('bt-voice-list');
             const voices = getSpanishVoicesSorted();
+
+            tabsEl.innerHTML = VOICE_ROLES.map(r => `
+                <button type="button" class="bt-pill ${r.id === activeVoiceRoleTab ? 'active' : ''}" data-role-tab="${r.id}">${r.label}</button>
+            `).join('');
+
+            tabsEl.querySelectorAll('[data-role-tab]').forEach(tBtn => {
+                tBtn.addEventListener('click', () => {
+                    activeVoiceRoleTab = tBtn.dataset.roleTab;
+                    renderVoiceList();
+                });
+            });
+
             if (!voices.length) {
                 listEl.innerHTML = '<div style="color:#c8b596;padding:12px;text-align:center;">No se encontraron voces en español en este navegador.</div>';
                 return;
             }
-            const currentName = selectedVoice ? selectedVoice.name : '';
-            listEl.innerHTML = voices.map((v, idx) => {
-                const isSel = v.name === currentName;
+
+            const roleObj = VOICE_ROLES.find(r => r.id === activeVoiceRoleTab) || VOICE_ROLES[0];
+            const savedForRole = charVoices[activeVoiceRoleTab] || '';
+
+            const autoRow = `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:6px;background:${!savedForRole ? 'rgba(201,161,74,0.22)' : 'rgba(255,255,255,0.04)'};border:1px solid ${!savedForRole ? '#f5d27a' : 'rgba(201,161,74,0.25)'};">
+                    <div style="font-size:12px;color:#f5e8ce;">
+                        <strong>✨ Automático (recomendado)</strong>
+                        <div style="font-size:10.5px;color:#b8a386;">Elige automáticamente una voz distinta para ${roleObj.label}</div>
+                    </div>
+                    <button type="button" class="bt-pill ${!savedForRole ? 'active' : ''}" data-voice-auto="1">${!savedForRole ? '✓ Activa' : 'Usar Auto'}</button>
+                </div>
+            `;
+
+            listEl.innerHTML = autoRow + voices.map((v, idx) => {
+                const isSel = savedForRole === v.name;
                 const badge = /es-uy/i.test(v.lang) ? '🇺🇾' : (/es-ar/i.test(v.lang) ? '🇦🇷' : (/es-es/i.test(v.lang) ? '🇪🇸' : '🌎'));
                 return `
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:6px;background:${isSel ? 'rgba(201,161,74,0.22)' : 'rgba(255,255,255,0.04)'};border:1px solid ${isSel ? '#f5d27a' : 'rgba(201,161,74,0.25)'};">
@@ -1396,18 +1442,40 @@
                 `;
             }).join('');
 
+            const autoBtn = listEl.querySelector('[data-voice-auto]');
+            if (autoBtn) {
+                autoBtn.addEventListener('click', () => {
+                    delete charVoices[activeVoiceRoleTab];
+                    saveCharVoices();
+                    renderVoiceList();
+                });
+            }
+
             listEl.querySelectorAll('[data-voice-idx]').forEach(btnEl => {
                 btnEl.addEventListener('click', () => {
                     const v = voices[parseInt(btnEl.dataset.voiceIdx, 10)];
                     if (!v) return;
-                    selectedVoice = v;
-                    localStorage.setItem(VOICE_KEY, v.name);
+                    charVoices[activeVoiceRoleTab] = v.name;
+                    saveCharVoices();
+                    if (activeVoiceRoleTab === 'manolo') {
+                        selectedVoice = v;
+                        localStorage.setItem(VOICE_KEY, v.name);
+                    }
                     audioUnlocked = true;
                     voiceEnabled = true;
                     voiceBtn.textContent = '🎙️';
                     voiceBtn.style.opacity = '1';
                     renderVoiceList();
-                    speakPhrase(`Tira ${STATE.playerName || 'Mario'}. Tres puntos para Daniel.`);
+                    try {
+                        if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+                        const u = new SpeechSynthesisUtterance(roleObj.sample);
+                        u.lang = v.lang || 'es-UY';
+                        u.voice = v;
+                        u.volume = 0.85;
+                        u.rate = activeVoiceRoleTab === 'radio' ? 1.15 : 1.0;
+                        u.pitch = activeVoiceRoleTab === 'female' ? 1.12 : (activeVoiceRoleTab === 'radio' ? 1.02 : 0.86);
+                        window.speechSynthesis.speak(u);
+                    } catch (e) {}
                 });
             });
         }
@@ -1422,8 +1490,8 @@
         voicePickBtn.id = 'btn-voice-picker';
         voicePickBtn.type = 'button';
         voicePickBtn.className = 'btn-mode';
-        voicePickBtn.textContent = '🗣️ Voz';
-        voicePickBtn.title = 'Elegir acento / voz (Uruguay, Argentina, etc.)';
+        voicePickBtn.textContent = '🗣️ Voces';
+        voicePickBtn.title = 'Elegir voces por personaje (Manolo, Radio Spica, Parroquianos, Clientas)';
         voicePickBtn.addEventListener('click', () => {
             renderVoiceList();
             voicePickerOverlay.style.display = 'flex';
@@ -2246,6 +2314,7 @@
                 finishing = true;
                 warmHtmlAudio();
                 startBarAmbientIfEnabled();
+            startSpicaIfEnabled();
                 const nameInput = document.getElementById('bt-first-name');
                 if (nameInput) {
                     const typed = nameInput.value.trim();
@@ -2812,57 +2881,170 @@
             }
         }
 
-        const FEMALE_VOICE_HINTS = ['female', 'mujer', 'elena', 'valentina', 'sofia', 'sofía', 'sabina', 'helena', 'laura', 'monica', 'mónica', 'paulina', 'dalia', 'paloma', 'elisa', 'camila', 'lupe', 'penelope'];
+        const FEMALE_VOICE_HINTS = ['female', 'mujer', 'google español', 'elena', 'valentina', 'sofia', 'sofía', 'sabina', 'helena', 'laura', 'monica', 'mónica', 'paulina', 'dalia', 'paloma', 'elisa', 'camila', 'lupe', 'penelope', 'salome', 'salomé', 'paloma'];
+        const MALE_VOICE_HINTS = ['mateo', 'tomas', 'tomás', 'alvaro', 'álvaro', 'pablo', 'jorge', 'diego', 'carlos', 'raul', 'raúl', 'miguel', 'enrique', 'alonso', 'dario', 'darío', 'elias', 'elías', 'saul', 'saúl', 'arnau', 'male', 'hombre'];
 
-        function pickVoiceByGender(wantFemale) {
-            const allEs = getSpanishVoicesSorted();
-            if (!allEs.length) return selectedVoice;
-            if (wantFemale) {
-                return allEs.find(v => FEMALE_VOICE_HINTS.some(h => (v.name || '').toLowerCase().includes(h))) || selectedVoice;
-            }
-            return allEs.find(v => !FEMALE_VOICE_HINTS.some(h => (v.name || '').toLowerCase().includes(h))) || selectedVoice;
+        function isVoiceFemale(v) {
+            const n = (v && v.name || '').toLowerCase();
+            if (MALE_VOICE_HINTS.some(h => n.includes(h))) return false;
+            return FEMALE_VOICE_HINTS.some(h => n.includes(h));
         }
 
-        // Helper: distant background voice callout (always male for mozo/regulars unless wantFemale=true)
-        function speakDistantBarVoice(text, vol, pitch, rate, onDone, wantFemale) {
+        function pickVoiceByGender(wantFemale, preferSpainGaita) {
+            const allEs = getSpanishVoicesSorted();
+            if (!allEs.length) return { voice: selectedVoice, isFallbackFemale: false };
+            if (wantFemale) {
+                const fem = allEs.find(v => isVoiceFemale(v)) || selectedVoice;
+                return { voice: fem, isFallbackFemale: false };
+            }
+            const males = allEs.filter(v => !isVoiceFemale(v));
+            if (preferSpainGaita && males.length) {
+                const spainMale = males.find(v => /es-es/i.test(v.lang || '') || /spain|españa|alvaro|pablo/i.test(v.name || ''));
+                if (spainMale) return { voice: spainMale, isFallbackFemale: false };
+            }
+            if (males.length) return { voice: males[0], isFallbackFemale: false };
+            return { voice: selectedVoice || allEs[0], isFallbackFemale: true };
+        }
+
+        function pickVoiceForRole(role) {
+            const allEs = getSpanishVoicesSorted();
+            const savedName = charVoices && charVoices[role];
+            if (savedName && allEs.length) {
+                const exact = allEs.find(v => v.name === savedName);
+                if (exact) return { voice: exact, isFallbackFemale: isVoiceFemale(exact) && role !== 'female' };
+            }
+            if (role === 'female') return pickVoiceByGender(true, false);
+            if (role === 'manolo') return pickVoiceByGender(false, true);
+            if (role === 'radio') {
+                // Keep Radio Spica announcer distinct from Manolo whenever multiple male voices exist
+                const manoloVoice = pickVoiceForRole('manolo').voice;
+                const males = allEs.filter(v => !isVoiceFemale(v));
+                const distinct = males.find(v => !manoloVoice || v.name !== manoloVoice.name);
+                if (distinct) return { voice: distinct, isFallbackFemale: false };
+                return pickVoiceByGender(false, false);
+            }
+            return pickVoiceByGender(false, false);
+        }
+
+        // Helper: distant background voice callout
+        function speakDistantBarVoice(text, vol, pitch, rate, onDone, wantFemale, preferSpainGaita, roleOverride) {
             if (!barAmbientOn || voiceAnnouncementBusy || STATE.isCharging || !('speechSynthesis' in window) || window.speechSynthesis.speaking) {
                 if (onDone) onDone();
                 return;
             }
             try {
                 if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-                const v = pickVoiceByGender(!!wantFemale);
+                const role = roleOverride || (wantFemale ? 'female' : (preferSpainGaita ? 'manolo' : 'regulars'));
+                const picked = pickVoiceForRole(role);
+                const v = picked.voice;
                 const u = new SpeechSynthesisUtterance(text);
-                u.lang = v ? v.lang : 'es-UY';
+                u.lang = v ? v.lang : (role === 'manolo' ? 'es-ES' : 'es-UY');
                 if (v) u.voice = v;
                 u.volume = vol;
                 u.rate = rate;
-                u.pitch = pitch;
+                u.pitch = (role !== 'female' && picked.isFallbackFemale) ? Math.min(pitch, 0.66) : pitch;
                 let fired = false;
                 const done = () => { if (!fired) { fired = true; if (onDone) onDone(); } };
                 u.onend = done;
                 u.onerror = done;
-                setTimeout(done, 3200);
+                setTimeout(done, 3400);
                 window.speechSynthesis.speak(u);
             } catch (e) {
                 if (onDone) onDone();
             }
         }
 
-        // Mozo calling out to the barman from across the bar, then the espresso machine kicks in
+        let activeAmbientAudio = null;
+        function playAmbientClip(clipKey, vol, onDone, fallbackFn) {
+            if (!clipKey || voiceAnnouncementBusy || STATE.isCharging) {
+                if (onDone) onDone();
+                return;
+            }
+            if (activeAmbientAudio) {
+                try { activeAmbientAudio.pause(); activeAmbientAudio.currentTime = 0; } catch (e) {}
+                activeAmbientAudio = null;
+            }
+            const audio = new Audio(`./audio/${clipKey}.mp3`);
+            audio.volume = Math.max(0.05, Math.min(1, vol || 0.25));
+            activeAmbientAudio = audio;
+            let handled = false;
+            const finish = () => {
+                if (handled) return;
+                handled = true;
+                if (activeAmbientAudio === audio) activeAmbientAudio = null;
+                if (onDone) onDone();
+            };
+            const onErr = () => {
+                if (handled) return;
+                handled = true;
+                if (activeAmbientAudio === audio) activeAmbientAudio = null;
+                if (fallbackFn) fallbackFn();
+                else if (onDone) onDone();
+            };
+            audio.onended = finish;
+            audio.onerror = onErr;
+            const p = audio.play();
+            if (p && typeof p.catch === 'function') p.catch(onErr);
+        }
+
+        // Manolo (el mozo gaita) calling out to the barman from far away across the bar
         function playBarWaiterOrder() {
             if (!barAmbientOn) return;
             const orders = [
-                { text: '¡Marche un capuchino para la mesa del fondo!', isCortado: false },
-                { text: '¡Marche un capuchino!', isCortado: false },
-                { text: '¡Marche un cortado con bizcochos!', isCortado: true },
-                { text: '¡Marche un cortado!', isCortado: true }
+                { clip: 'mozo_capu_fondo', text: '¡Marche un capuchino para la mesa del fondo!', isCortado: false },
+                { clip: 'mozo_capu', text: '¡Marche un capuchino!', isCortado: false },
+                { clip: 'mozo_cortado_biz', text: '¡Marche un cortado con bizcochos!', isCortado: true },
+                { clip: 'mozo_cortado', text: '¡Marche un cortado!', isCortado: true }
             ];
             const pick = orders[Math.floor(Math.random() * orders.length)];
-
-            speakDistantBarVoice(pick.text, 0.34, 0.86, 1.0, () => {
+            const after = () => {
                 if (!barAmbientOn) return;
                 setTimeout(() => playCappuccinoSteam(pick.isCortado), 420);
+            };
+            playAmbientClip(pick.clip, 0.24, after, () => {
+                speakDistantBarVoice(pick.text, 0.22, 0.84, 1.0, after, false, true);
+            });
+        }
+
+        // Manolo telling a distant table where to get fresh bizcochos
+        function playManoloPanaderiaLine(vol) {
+            if (!barAmbientOn) return;
+            const v = vol || 0.24;
+            playAmbientClip('mozo_panaderia', v, null, () => {
+                speakDistantBarVoice('Bizcochos en la panadería de al lado, fresquitos. Los elige y paga usted.', v, 0.85, 0.98, null, false, true);
+            });
+        }
+
+        // Manolo muttering a tip joke a bit out of the way as he walks off
+        function playManoloTipReaction(tipAmount) {
+            if (!barAmbientOn) return;
+            const badTipJokes = [
+                { clip: 'mozo_tip_bad_1', text: '¿Y el propinero? ¡Che, tiene un cocodrilo en el bolsillo!' },
+                { clip: 'mozo_tip_bad_2', text: '¡Rompé la chanchita, campeón, que el mozo también labura!' },
+                { clip: 'mozo_tip_bad_3', text: 'Con esa propina no me compro ni un alfajor...' }
+            ];
+            const goodTipJokes = [
+                { clip: 'mozo_tip_good_1', text: '¡Así da gusto, campeón! ¡Un señor de los de antes!' },
+                { clip: 'mozo_tip_good_2', text: '¡Gracias maestro! ¡Que le salga la carambola!' },
+                { clip: 'mozo_tip_good_3', text: '¡Qué grande! ¡Hoy sí que se rompió la chanchita!' }
+            ];
+            const pool = tipAmount >= 0.50 ? goodTipJokes : badTipJokes;
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            playAmbientClip(pick.clip, 0.28, null, () => {
+                speakDistantBarVoice(pick.text, 0.25, 0.85, 1.0, null, false, true);
+            });
+        }
+
+        // Excited boys running past toward the arcade machines
+        function playBoysMaquinitas() {
+            if (!barAmbientOn) return;
+            const lines = [
+                { clip: 'boys_1', text: '¡Vamos a las maquinitas!' },
+                { clip: 'boys_2', text: '¡Dale, vamos a las maquinitas!' }
+            ];
+            const pick = lines[Math.floor(Math.random() * lines.length)];
+            playAmbientClip(pick.clip, 0.22, null, () => {
+                speakDistantBarVoice(pick.text, 0.21, 1.32, 1.12, null, false, false);
             });
         }
 
@@ -2870,38 +3052,45 @@
         function playDistantPenarolShout() {
             if (!barAmbientOn) return;
             const shouts = [
-                'Totooo... vamo el Manya, dejame pasar que estoy bien...',
-                'Totooo, vamo Peñarol nomás... ¡una solita y me voy!',
-                '¡Toto! Arriba el Carbonero... abrime, bo, si yo no tomé nada...',
-                'Vamo el Manya, Totooo... no seas malo, dejame entrar...'
+                { clip: 'drunk_1', text: 'Totooo... vamo el Manya, dejame pasar que estoy bien...' },
+                { clip: 'drunk_2', text: 'Totooo, vamo Peñarol nomás... ¡una solita y me voy!' },
+                { clip: 'drunk_3', text: '¡Toto! Arriba el Carbonero... abrime, bo, si yo no tomé nada...' }
             ];
-            const text = shouts[Math.floor(Math.random() * shouts.length)];
-            // Male, slower & slurred, lower pitch, very soft (outside the door)
-            speakDistantBarVoice(text, 0.21, 0.72, 0.80, null, false);
+            const pick = shouts[Math.floor(Math.random() * shouts.length)];
+            playAmbientClip(pick.clip, 0.22, null, () => {
+                const picked = pickVoiceByGender(false, false);
+                if (picked && !picked.isFallbackFemale) {
+                    speakDistantBarVoice(pick.text, 0.21, 0.72, 0.80, null, false);
+                }
+            });
         }
 
         // Low, far-away male bar regulars chatting (Piriápolis, clubs, occasional Nacional)
         function playDistantMaleBarTalk() {
             if (!barAmbientOn) return;
             const regularLines = [
-                'Está lindo para la playa hoy',
-                'Qué belleza Piriápolis',
-                'Che, qué cara está la temporada, pero linda',
-                'Hoy pasé por el Piria',
-                'El Taba está a pleno',
-                'Vamo el Tabaré',
-                'Vamo el Bolié',
-                'El Fénix no baja',
-                'Piriápolis en verano no tiene igual'
+                { clip: 'bar_m_1', text: 'Está lindo para la playa hoy' },
+                { clip: 'bar_m_2', text: 'Vamos a caminar por la rambla' },
+                { clip: 'bar_m_3', text: 'Qué belleza Piriápolis' },
+                { clip: 'bar_m_4', text: 'Che, qué cara está la temporada, pero linda' },
+                { clip: 'bar_m_5', text: '¿Vamos al casino esta noche a la ruleta?' },
+                { clip: 'bar_m_6', text: '¡Che, vamos a jugar un truco!' },
+                { clip: 'bar_m_7', text: '¿No hay conga hoy?' },
+                { clip: 'bar_m_8', text: 'Hoy pasé por el Piria' },
+                { clip: 'bar_m_9', text: 'El Taba está a pleno' },
+                { clip: 'bar_m_10', text: 'Vamo el Tabaré' },
+                { clip: 'bar_m_11', text: 'Vamo el Bolié' },
+                { clip: 'bar_m_12', text: 'El Fénix no baja' }
             ];
             const nacionalLines = [
-                'A ver cómo andan los bolsilludos hoy',
-                'Los tricos vienen bravos este año'
+                { clip: 'bar_m_nac_1', text: 'A ver cómo andan los bolsilludos hoy' },
+                { clip: 'bar_m_nac_2', text: 'Los tricos vienen bravos este año' }
             ];
-            // Mention Nacional less often (~18% of the time)
             const pool = Math.random() < 0.18 ? nacionalLines : regularLines;
-            const text = pool[Math.floor(Math.random() * pool.length)];
-            speakDistantBarVoice(text, 0.20, 0.84, 0.98, null, false);
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            playAmbientClip(pick.clip, 0.22, null, () => {
+                speakDistantBarVoice(pick.text, 0.20, 0.84, 0.98, null, false);
+            });
         }
 
         // Bottle / glass clink (double resonant tink)
@@ -2947,19 +3136,21 @@
             osc.stop(now + 0.13);
         }
 
-        // Distant female customer chatting casually from another table (never a waiter/mozo)
+        // Distant female customer chatting casually from another table (Valentina UY & Elena AR)
         function playFaintMixedChatterVoice() {
+            if (!barAmbientOn) return;
             const customerLines = [
-                'Jajaja, no me digas',
-                'Che, qué lindo está para la playa hoy',
-                'Qué belleza Piriápolis',
-                'Che, qué cara está la temporada, pero linda',
-                'Jajaja, mirá vos qué bárbaro',
-                'Sí, sí, claro, después te cuento',
-                'Qué lindo día se puso hoy'
+                { clip: 'bar_f_1', text: 'Jajaja, no me digas' },
+                { clip: 'bar_f_2', text: 'Che, qué lindo está para la playa hoy' },
+                { clip: 'bar_f_3', text: 'Qué belleza Piriápolis' },
+                { clip: 'bar_f_4', text: 'Che, qué cara está la temporada, pero linda' },
+                { clip: 'bar_f_5', text: 'Jajaja, mirá vos qué bárbaro' },
+                { clip: 'bar_f_6', text: 'Sí, sí, claro, después te cuento' }
             ];
-            const text = customerLines[Math.floor(Math.random() * customerLines.length)];
-            speakDistantBarVoice(text, 0.19, 1.15, 1.03, null, true);
+            const pick = customerLines[Math.floor(Math.random() * customerLines.length)];
+            playAmbientClip(pick.clip, 0.21, null, () => {
+                speakDistantBarVoice(pick.text, 0.19, 1.15, 1.03, null, true);
+            });
         }
 
         let firstBarOrderPlayed = false;
@@ -2975,10 +3166,12 @@
                     playFaintMixedChatterVoice();
                 } else {
                     const r = Math.random();
-                    if (r < 0.20) playFaintMixedChatterVoice();
-                    else if (r < 0.44) playDistantMaleBarTalk();
-                    else if (r < 0.62) playBarWaiterOrder();
-                    else if (r < 0.72) playDistantPenarolShout();
+                    if (r < 0.15) playFaintMixedChatterVoice();
+                    else if (r < 0.36) playDistantMaleBarTalk();
+                    else if (r < 0.50) playBarWaiterOrder();
+                    else if (r < 0.58) playManoloPanaderiaLine(0.21);
+                    else if (r < 0.66) playDistantPenarolShout();
+                    else if (r < 0.75) playBoysMaquinitas();
                     else if (r < 0.88) playBottleClink();
                     else playCupSaucer();
                 }
@@ -3000,10 +3193,15 @@
             { id: 'cafe', name: 'Café', price: 1.00, icon: '☕', sound: 'cortado', spoken: 'un café' },
             { id: 'cortado', name: 'Cortado', price: 1.20, icon: '☕', sound: 'cortado', spoken: 'un cortado' },
             { id: 'capuchino', name: 'Capuchino', price: 1.50, icon: '🥛', sound: 'capuchino', spoken: 'un capuchino' },
-            { id: 'bizcochos', name: 'Bizcochos', price: 1.00, icon: '🥐', sound: 'cup', spoken: 'unos bizcochos' },
+            { id: 'alfajor', name: 'Alfajor', price: 0.50, icon: '🍪', sound: 'cup', spoken: 'un alfajor' },
+            { id: 'medialuna', name: 'Medialuna jamón/queso', price: 0.75, icon: '🥐', sound: 'cup', spoken: 'una medialuna de jamón y queso' },
+            { id: 'cocacola', name: 'Coca-Cola', price: 0.35, icon: '🥤', sound: 'bottle', spoken: 'una Coca-Cola' },
+            { id: 'malta', name: 'Malta', price: 0.40, icon: '🍺', sound: 'bottle', spoken: 'una malta' },
+            { id: 'pomelo', name: 'Pomelo', price: 0.35, icon: '🍊', sound: 'bottle', spoken: 'un pomelo' },
             { id: 'cerveza', name: 'Cerveza', price: 2.00, icon: '🍺', sound: 'bottle', spoken: 'una cerveza' },
             { id: 'grapa', name: 'Grapa', price: 2.50, icon: '🥃', sound: 'bottle', spoken: 'una grapa' },
-            { id: 'whisky', name: 'Whisky', price: 3.50, icon: '🥃', sound: 'bottle', spoken: 'un whisky' }
+            { id: 'whisky', name: 'Whisky', price: 3.50, icon: '🥃', sound: 'bottle', spoken: 'un whisky' },
+            { id: 'bizcochos', name: 'Bizcochos (panadería)', price: null, icon: '🥖', sound: 'none', spoken: 'bizcochos', bakeryNote: true }
         ];
 
         function saveBarWallet() {
@@ -3040,10 +3238,20 @@
                         <span style="font-size:13px;color:#e6d3ad;">Tu billetera:</span>
                         <strong id="bt-wallet-display" style="font-size:16px;color:#7dff9b;">$10.00</strong>
                     </div>
-                    <div id="bt-bar-menu-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;"></div>
+                    <div id="bt-bar-menu-list" style="display:flex;flex-direction:column;gap:5px;margin-bottom:10px;max-height:42vh;overflow-y:auto;padding-right:2px;"></div>
+                    <div style="margin-bottom:10px;padding:7px 9px;background:rgba(255,255,255,0.03);border:1px solid rgba(201,161,74,0.28);border-radius:7px;">
+                        <div style="font-size:11.5px;color:#d7c099;margin-bottom:5px;font-weight:700;">🪙 Propina para Manolo:</div>
+                        <div id="bt-bar-tip-group" style="display:flex;gap:5px;flex-wrap:wrap;">
+                            <button type="button" class="bt-pill" data-tip="0">$0</button>
+                            <button type="button" class="bt-pill active" data-tip="0.10">$0.10</button>
+                            <button type="button" class="bt-pill" data-tip="0.50">$0.50</button>
+                            <button type="button" class="bt-pill" data-tip="1.00">$1.00</button>
+                            <button type="button" class="bt-pill" data-tip="2.00">$2.00</button>
+                        </div>
+                    </div>
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px;">
-                        <span style="color:#d7c099;">Total seleccionado:</span>
-                        <strong id="bt-bar-order-total" style="color:#f5d27a;font-size:15px;">$0.00</strong>
+                        <span style="color:#d7c099;">Total (con propina):</span>
+                        <strong id="bt-bar-order-total" style="color:#f5d27a;font-size:15px;">$0.10</strong>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <button type="button" class="bt-winner-btn" id="bt-bar-order-submit" style="flex:1;padding:9px 12px;font-size:13px;">📣 Pedir al Mozo</button>
@@ -3055,27 +3263,60 @@
         `;
         document.body.appendChild(barMenuOverlay);
 
+        let selectedTip = 0.10;
         function renderBarMenu() {
             document.getElementById('bt-wallet-display').textContent = `$${barWallet.toFixed(2)}`;
             document.getElementById('bt-bar-order-msg').textContent = '';
             const listEl = document.getElementById('bt-bar-menu-list');
-            listEl.innerHTML = BAR_MENU_ITEMS.map(item => `
-                <label style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(201,161,74,0.22);cursor:pointer;">
-                    <span style="display:flex;align-items:center;gap:8px;font-size:13.5px;color:#f5e8ce;">
-                        <input type="checkbox" class="bt-bar-item-cb" data-id="${item.id}" data-price="${item.price}" style="accent-color:#d4af37;width:16px;height:16px;cursor:pointer;">
-                        <span>${item.icon} ${item.name}</span>
-                    </span>
-                    <strong style="color:#f5d27a;font-size:13px;">$${item.price.toFixed(2)}</strong>
-                </label>
-            `).join('');
+            listEl.innerHTML = BAR_MENU_ITEMS.map(item => {
+                if (item.bakeryNote) {
+                    return `
+                        <div class="bt-bakery-row" style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:6px;background:rgba(201,161,74,0.10);border:1px dashed rgba(201,161,74,0.45);cursor:pointer;" title="Clic para preguntarle a Manolo">
+                            <span style="font-size:13px;color:#f5d27a;">${item.icon} ${item.name}</span>
+                            <span style="font-size:11px;color:#d7c099;font-style:italic;">Al lado, fresquitos</span>
+                        </div>
+                    `;
+                }
+                return `
+                    <label style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(201,161,74,0.22);cursor:pointer;">
+                        <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:#f5e8ce;">
+                            <input type="checkbox" class="bt-bar-item-cb" data-id="${item.id}" data-price="${item.price}" style="accent-color:#d4af37;width:15px;height:15px;cursor:pointer;">
+                            <span>${item.icon} ${item.name}</span>
+                        </span>
+                        <strong style="color:#f5d27a;font-size:12.5px;">$${item.price.toFixed(2)}</strong>
+                    </label>
+                `;
+            }).join('');
+
+            const bakeryRow = listEl.querySelector('.bt-bakery-row');
+            if (bakeryRow) {
+                bakeryRow.addEventListener('click', () => {
+                    document.getElementById('bt-bar-order-msg').style.color = '#f5d27a';
+                    document.getElementById('bt-bar-order-msg').textContent = 'Manolo: "Bizcochos en la panadería de al lado, fresquitos. Los elige y paga usted."';
+                    playManoloPanaderiaLine(0.32);
+                });
+            }
 
             const updateTotal = () => {
                 let sum = 0;
                 listEl.querySelectorAll('.bt-bar-item-cb:checked').forEach(cb => {
                     sum += parseFloat(cb.dataset.price) || 0;
                 });
-                document.getElementById('bt-bar-order-total').textContent = `$${sum.toFixed(2)}`;
+                const grand = Math.round((sum + selectedTip) * 100) / 100;
+                document.getElementById('bt-bar-order-total').textContent = `$${grand.toFixed(2)}`;
             };
+
+            const tipGroup = document.getElementById('bt-bar-tip-group');
+            tipGroup.querySelectorAll('[data-tip]').forEach(btnEl => {
+                btnEl.classList.toggle('active', Math.abs(parseFloat(btnEl.dataset.tip) - selectedTip) < 0.001);
+                btnEl.onclick = () => {
+                    selectedTip = parseFloat(btnEl.dataset.tip) || 0;
+                    tipGroup.querySelectorAll('[data-tip]').forEach(b => b.classList.remove('active'));
+                    btnEl.classList.add('active');
+                    updateTotal();
+                };
+            });
+
             listEl.querySelectorAll('.bt-bar-item-cb').forEach(cb => cb.addEventListener('change', updateTotal));
             updateTotal();
         }
@@ -3092,7 +3333,7 @@
             if (hasCup) setTimeout(() => playCupSaucer(), 350);
         }
 
-        function callMozoForOrder(items, isVuelta) {
+        function callMozoForOrder(items, isVuelta, tipAmount) {
             const aiLow = (STATE.aiName || '').trim().toLowerCase();
             const barman = aiLow === 'toto' ? 'Julio' : (aiLow === 'julio' ? 'Toto' : (Math.random() < 0.5 ? 'Toto' : 'Julio'));
             const spokenList = items.map(i => i.spoken);
@@ -3114,34 +3355,45 @@
             const prevAmb = barAmbientOn;
             barAmbientOn = true;
 
-            if ('speechSynthesis' in window) {
-                try {
-                    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-                    const mozoVoice = pickVoiceByGender(false);
-                    const u = new SpeechSynthesisUtterance(phrase);
-                    u.lang = mozoVoice ? mozoVoice.lang : 'es-UY';
-                    if (mozoVoice) u.voice = mozoVoice;
-                    u.volume = 0.65;
-                    u.rate = 1.02;
-                    u.pitch = 0.86;
-                    let doneFired = false;
-                    const afterSpeak = () => {
-                        if (doneFired) return;
-                        doneFired = true;
-                        triggerOrderEffects(items);
-                        if (isVuelta) {
-                            setTimeout(() => playBottleClink(), 900);
-                            setTimeout(() => playFaintMixedChatterVoice(), 1200);
-                        }
-                        setTimeout(() => { barAmbientOn = prevAmb; }, 5200);
-                    };
-                    u.onend = afterSpeak;
-                    u.onerror = afterSpeak;
-                    setTimeout(afterSpeak, 3400);
-                    window.speechSynthesis.speak(u);
-                    return;
-                } catch (e) {}
-            }
+            let doneFired = false;
+            const afterSpeak = () => {
+                if (doneFired) return;
+                doneFired = true;
+                triggerOrderEffects(items);
+                if (isVuelta) {
+                    setTimeout(() => playBottleClink(), 900);
+                    setTimeout(() => playFaintMixedChatterVoice(), 1200);
+                } else {
+                    setTimeout(() => playManoloTipReaction(typeof tipAmount === 'number' ? tipAmount : 0), 1800);
+                }
+                setTimeout(() => { barAmbientOn = prevAmb; }, 6200);
+            };
+            const mozoClip = isVuelta
+                ? (barman === 'Julio' ? 'mozo_vuelta_julio' : 'mozo_vuelta_toto')
+                : (barman === 'Julio' ? 'mozo_orden_julio' : 'mozo_orden_toto');
+
+            playAmbientClip(mozoClip, 0.44, afterSpeak, () => {
+                if ('speechSynthesis' in window) {
+                    try {
+                        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+                        const pickedMozo = pickVoiceForRole('manolo');
+                        const mozoVoice = pickedMozo.voice;
+                        const u = new SpeechSynthesisUtterance(phrase);
+                        u.lang = mozoVoice ? mozoVoice.lang : 'es-ES';
+                        if (mozoVoice) u.voice = mozoVoice;
+                        u.volume = 0.42;
+                        u.rate = 1.02;
+                        u.pitch = pickedMozo.isFallbackFemale ? 0.66 : 0.84;
+                        u.onend = afterSpeak;
+                        u.onerror = afterSpeak;
+                        setTimeout(afterSpeak, 3400);
+                        window.speechSynthesis.speak(u);
+                        return;
+                    } catch (e) {}
+                }
+                afterSpeak();
+            });
+            return;
             triggerOrderEffects(items);
             setTimeout(() => { barAmbientOn = prevAmb; }, 5200);
         }
@@ -3150,8 +3402,9 @@
             const count = 3 + Math.floor(Math.random() * 4); // 3 to 6 random items for the bar
             const picked = [];
             let total = 0;
+            const buyable = BAR_MENU_ITEMS.filter(i => !i.bakeryNote && typeof i.price === 'number');
             for (let i = 0; i < count; i++) {
-                const it = BAR_MENU_ITEMS[Math.floor(Math.random() * BAR_MENU_ITEMS.length)];
+                const it = buyable[Math.floor(Math.random() * buyable.length)];
                 picked.push(it);
                 total += it.price;
             }
@@ -3179,15 +3432,17 @@
                 return;
             }
             const items = checked.map(cb => BAR_MENU_ITEMS.find(i => i.id === cb.dataset.id)).filter(Boolean);
-            const total = Math.round(items.reduce((s, i) => s + i.price, 0) * 100) / 100;
+            const itemsTotal = items.reduce((s, i) => s + (i.price || 0), 0);
+            const total = Math.round((itemsTotal + selectedTip) * 100) / 100;
             if (barWallet < total) {
+                msgEl.style.color = '#ff8585';
                 msgEl.textContent = `Saldo insuficiente ($${barWallet.toFixed(2)}). Ganá partidas para sumar pesos.`;
                 return;
             }
             barWallet = Math.round((barWallet - total) * 100) / 100;
             saveBarWallet();
             barMenuOverlay.style.display = 'none';
-            callMozoForOrder(items, false);
+            callMozoForOrder(items, false, selectedTip);
         });
 
         document.getElementById('bt-bar-manda-vuelta').addEventListener('click', executeMandaLaVuelta);
@@ -3255,9 +3510,13 @@
         const stakesSignStyle = document.createElement('style');
         stakesSignStyle.textContent = `
             #bt-stakes-sign {
-                position: fixed;
+                position: fixed !important;
                 top: 78px;
-                right: 16px;
+                right: 16px !important;
+                left: auto !important;
+                width: auto !important;
+                max-width: 245px !important;
+                box-sizing: border-box !important;
                 z-index: 952;
                 cursor: pointer;
                 padding: 5px 12px;
@@ -3434,6 +3693,509 @@
             refreshStakesUI();
         }, 250);
         setInterval(refreshStakesUI, 600);
+
+
+        // =========================================================
+        // 16. VINTAGE SPICA TRANSISTOR RADIO (COMPACT, CLICKABLE + HUM CONTROL)
+        //     Faint AM stadium hum (adjustable) + classic Uruguayan fútbol radio & faint gooooooaaallll
+        // =========================================================
+        let spicaOn = localStorage.getItem('bt_spica_on') === '1';
+        let spicaHumLevel = parseFloat(localStorage.getItem('bt_spica_hum'));
+        if (isNaN(spicaHumLevel) || spicaHumLevel < 0 || spicaHumLevel > 1) spicaHumLevel = 0.25; // Low default
+        let spicaBedNode = null;
+        let spicaBedGain = null;
+        let spicaTimer = null;
+
+        const spicaStyle = document.createElement('style');
+        spicaStyle.textContent = `
+            #bt-spica-wrap {
+                position: fixed !important;
+                top: 76px;
+                left: 14px !important;
+                right: auto !important;
+                width: 74px !important;
+                max-width: 74px !important;
+                z-index: 952;
+                display: flex !important;
+                flex-direction: column;
+                align-items: center;
+                gap: 3px;
+                user-select: none;
+                font-family: Inter, system-ui, sans-serif;
+            }
+            #bt-spica-radio {
+                position: relative !important;
+                width: 66px !important;
+                min-width: 66px !important;
+                max-width: 66px !important;
+                height: 42px !important;
+                box-sizing: border-box !important;
+                border-radius: 6px;
+                background: linear-gradient(155deg, #b8532a 0%, #8e3616 55%, #66220b 100%);
+                border: 1.5px solid #531a08;
+                box-shadow: inset 0 1px 2px rgba(255, 200, 160, 0.35), 0 3px 10px rgba(0, 0, 0, 0.72);
+                cursor: pointer;
+                transition: transform 0.12s ease, box-shadow 0.2s ease;
+                overflow: visible;
+            }
+            #bt-spica-radio:hover { transform: scale(1.06); }
+            #bt-spica-radio:active { transform: scale(0.96); }
+            #bt-spica-radio::before {
+                content: '';
+                position: absolute;
+                inset: 2px;
+                border: 1px dashed rgba(48, 14, 4, 0.65);
+                border-radius: 3px;
+                pointer-events: none;
+            }
+            .bt-spica-wheel {
+                position: absolute;
+                top: -2px;
+                left: 28px;
+                width: 13px;
+                height: 4px;
+                border-radius: 2px 2px 0 0;
+                background: linear-gradient(90deg, #527380 0%, #8fb8c9 50%, #44606b 100%);
+                border: 1px solid #2b1006;
+            }
+            .bt-spica-grille {
+                position: absolute;
+                top: 7px;
+                left: 6px;
+                width: 24px;
+                height: 20px;
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 2.5px;
+                pointer-events: none;
+            }
+            .bt-spica-hole {
+                width: 2.5px;
+                height: 2.5px;
+                border-radius: 50%;
+                background: #1b0a04;
+            }
+            .bt-spica-brand {
+                position: absolute;
+                bottom: 3px;
+                left: 7px;
+                font-size: 6px;
+                font-weight: 800;
+                letter-spacing: 1px;
+                color: rgba(66, 20, 6, 0.85);
+                pointer-events: none;
+            }
+            .bt-spica-dial-bezel {
+                position: absolute;
+                top: 6px;
+                right: 5px;
+                width: 26px;
+                height: 26px;
+                border-radius: 50%;
+                background: linear-gradient(135deg, #e7e2d5 0%, #9c9586 100%);
+                border: 1px solid #3c1808;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: inset 0 1px 1px rgba(255,255,255,0.7), 0 1px 3px rgba(0,0,0,0.6);
+                transition: box-shadow 0.25s ease;
+            }
+            .bt-spica-dial-face {
+                width: 21px;
+                height: 21px;
+                border-radius: 50%;
+                background: radial-gradient(circle, #f7f3e3 55%, #dcd4bc 100%);
+                border: 1px solid #6f8a92;
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .bt-spica-bullseye {
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                background: radial-gradient(circle, #d63227 0%, #9e1b13 70%, #6b0f09 100%);
+                border: 1px solid #f5edd6;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #f7f3e3;
+                font-size: 6px;
+                line-height: 1;
+            }
+            .bt-spica-needle {
+                position: absolute;
+                top: 1px;
+                left: 50%;
+                width: 1px;
+                height: 5px;
+                background: #d62828;
+                transform-origin: bottom center;
+                transform: translateX(-50%) rotate(28deg);
+            }
+            .bt-spica-status {
+                font-size: 8.5px;
+                font-weight: 800;
+                padding: 1px 5px;
+                border-radius: 4px;
+                white-space: nowrap;
+                background: rgba(18, 9, 4, 0.88);
+                border: 1px solid rgba(201, 161, 74, 0.45);
+                color: #c8b596;
+                cursor: pointer;
+            }
+            .bt-spica-hum-ctrl {
+                display: none;
+                align-items: center;
+                gap: 3px;
+                background: rgba(18, 9, 4, 0.88);
+                border: 1px solid rgba(201, 161, 74, 0.4);
+                border-radius: 5px;
+                padding: 2px 4px;
+            }
+            #bt-spica-wrap.spica-on .bt-spica-hum-ctrl { display: flex; }
+            #bt-spica-wrap.spica-on #bt-spica-radio {
+                box-shadow: inset 0 1px 2px rgba(255, 200, 160, 0.35), 0 0 12px rgba(255, 190, 90, 0.4), 0 3px 10px rgba(0, 0, 0, 0.75);
+            }
+            #bt-spica-wrap.spica-on .bt-spica-dial-bezel {
+                box-shadow: 0 0 8px 2px rgba(255, 205, 95, 0.75), inset 0 1px 1px rgba(255,255,255,0.8);
+            }
+            #bt-spica-wrap.spica-on .bt-spica-status {
+                color: #7dff9b;
+                border-color: #7dff9b;
+            }
+            #bt-spica-hum-slider {
+                width: 48px !important;
+                height: 8px;
+                accent-color: #f5d27a;
+                cursor: pointer;
+                margin: 0;
+            }
+        `;
+        document.head.appendChild(spicaStyle);
+
+        const spicaWrap = document.createElement('div');
+        spicaWrap.id = 'bt-spica-wrap';
+        const holesHtml = Array.from({ length: 16 }).map(() => '<span class="bt-spica-hole"></span>').join('');
+        spicaWrap.innerHTML = `
+            <div id="bt-spica-radio" title="Radio Spica (AM) — Clic para prender / apagar el fútbol bajito">
+                <div class="bt-spica-wheel"></div>
+                <div class="bt-spica-grille">${holesHtml}</div>
+                <div class="bt-spica-brand">SPICA</div>
+                <div class="bt-spica-dial-bezel">
+                    <div class="bt-spica-dial-face">
+                        <div class="bt-spica-needle"></div>
+                        <div class="bt-spica-bullseye">✦</div>
+                    </div>
+                </div>
+            </div>
+            <div class="bt-spica-status" id="bt-spica-status">SPICA OFF</div>
+            <div class="bt-spica-hum-ctrl" title="Control de estática / zumbido AM (0% = sin zumbido)">
+                <span style="font-size:8px;color:#f5d27a;">🔊</span>
+                <input type="range" id="bt-spica-hum-slider" min="0" max="1" step="0.05" value="${spicaHumLevel}">
+            </div>
+        `;
+        document.body.appendChild(spicaWrap);
+
+        const spicaEl = document.getElementById('bt-spica-radio');
+        const spicaStatusEl = document.getElementById('bt-spica-status');
+        const spicaHumSlider = document.getElementById('bt-spica-hum-slider');
+
+        function positionSpicaRadio() {
+            const header = document.querySelector('header');
+            if (header) {
+                const bottom = Math.ceil(header.getBoundingClientRect().bottom);
+                spicaWrap.style.top = Math.max(72, bottom + 6) + 'px';
+            }
+        }
+        positionSpicaRadio();
+        setTimeout(positionSpicaRadio, 250);
+        window.addEventListener('resize', positionSpicaRadio);
+        document.addEventListener('fullscreenchange', () => setTimeout(positionSpicaRadio, 120));
+
+        function applySpicaHumGain() {
+            if (spicaBedGain && barAudioCtx) {
+                // Max gain 0.065 at 100%, ~0.016 at default 25%, 0 at 0%
+                spicaBedGain.gain.setTargetAtTime(spicaHumLevel * 0.065, barAudioCtx.currentTime, 0.05);
+            }
+        }
+
+        if (spicaHumSlider) {
+            spicaHumSlider.addEventListener('input', (e) => {
+                e.stopPropagation();
+                spicaHumLevel = parseFloat(spicaHumSlider.value) || 0;
+                localStorage.setItem('bt_spica_hum', String(spicaHumLevel));
+                applySpicaHumGain();
+            });
+            spicaHumSlider.addEventListener('click', (e) => e.stopPropagation());
+        }
+
+        // Brief AM tuning static burst when switching the Spica on
+        function playSpicaTuneClick() {
+            const ac = ensureBarAudioCtx();
+            if (!ac) return;
+            const now = ac.currentTime;
+            const dur = 0.22;
+            const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate);
+            const d = buf.getChannelData(0);
+            for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.3;
+            const src = ac.createBufferSource();
+            src.buffer = buf;
+
+            const bpf = ac.createBiquadFilter();
+            bpf.type = 'bandpass';
+            bpf.frequency.setValueAtTime(1400, now);
+            bpf.frequency.linearRampToValueAtTime(2200, now + dur);
+            bpf.Q.value = 3.0;
+
+            const g = ac.createGain();
+            g.gain.setValueAtTime(0.08, now);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+            src.connect(bpf);
+            bpf.connect(g);
+            g.connect(ac.destination);
+            src.start(now);
+            src.stop(now + dur + 0.02);
+        }
+
+        // Very faint AM transistor stadium crowd bed (tiny pocket speaker sound)
+        function startSpicaBed() {
+            const ac = ensureBarAudioCtx();
+            if (!ac || spicaBedNode) return;
+            const bufLen = ac.sampleRate * 4;
+            const buf = ac.createBuffer(1, bufLen, ac.sampleRate);
+            const d = buf.getChannelData(0);
+            let b0 = 0, b1 = 0;
+            for (let i = 0; i < bufLen; i++) {
+                const t = i / ac.sampleRate;
+                const swell = 0.75 + 0.25 * Math.sin(2 * Math.PI * 0.25 * t);
+                const w = Math.random() * 2 - 1;
+                b0 = 0.96 * b0 + w * 0.04;
+                b1 = 0.85 * b1 + w * 0.15;
+                const crackle = Math.random() < 0.0008 ? (Math.random() * 2 - 1) * 0.25 : 0;
+                d[i] = ((b0 * 0.7 + b1 * 0.3) * swell + crackle) * 0.20;
+            }
+            const src = ac.createBufferSource();
+            src.buffer = buf;
+            src.loop = true;
+
+            const bpf = ac.createBiquadFilter();
+            bpf.type = 'bandpass';
+            bpf.frequency.value = 1250;
+            bpf.Q.value = 1.8;
+
+            const g = ac.createGain();
+            g.gain.value = spicaHumLevel * 0.065;
+
+            src.connect(bpf);
+            bpf.connect(g);
+            g.connect(ac.destination);
+            src.start();
+            spicaBedNode = src;
+            spicaBedGain = g;
+        }
+
+        function stopSpicaBed() {
+            if (spicaTimer) { clearTimeout(spicaTimer); spicaTimer = null; }
+            if (spicaBedNode) {
+                try { spicaBedNode.stop(); } catch (e) {}
+                spicaBedNode = null;
+                spicaBedGain = null;
+            }
+        }
+
+        function playSpicaFootballSnippet() {
+            if (!spicaOn) return;
+            if (voiceAnnouncementBusy || STATE.isCharging) return;
+            const uruguayFutbolLines = [
+                { clip: 'spica_gol_penarol', text: '¡Gooooooooool! ¡Gooooool de Peñarol! ¡Lo grita toda la Ámsterdam!', rate: 1.06 },
+                { clip: 'spica_gol_uruguay', text: '¡Gooooooooool! ¡Gooooool de Uruguay! ¡Arriba la Celeste en el Centenario!', rate: 1.06 },
+                { clip: 'spica_penarol_1', text: 'Ataca Peñarol por la derecha, cruza la mitad de la cancha...', rate: 1.14 },
+                { clip: 'spica_penarol_2', text: 'Tiro de esquina para el aurinegro en el Estadio Centenario...', rate: 1.14 },
+                { clip: 'spica_penarol_3', text: 'Saque de arco para el carbonero, sigue ganando Peñarol...', rate: 1.14 },
+                { clip: 'spica_uruguay_1', text: '¡Sale Uruguay desde el fondo con la Celeste!', rate: 1.14 },
+                { clip: 'spica_uruguay_2', text: 'Estadio Centenario repleto para ver a la Celeste...', rate: 1.12 },
+                { clip: 'spica_brasil', text: 'Partidazo en el Centenario, Uruguay frente a Brasil...', rate: 1.12 },
+                { clip: 'spica_argentina', text: 'Clásico del Río de la Plata, Uruguay y Argentina...', rate: 1.12 },
+                { clip: 'spica_atajada', text: '¡Atajada monumental del arquero celeste ante Argentina!', rate: 1.14 }
+            ];
+            const pick = uruguayFutbolLines[Math.floor(Math.random() * uruguayFutbolLines.length)];
+            playAmbientClip(pick.clip, 0.14, null, () => {
+                if (!('speechSynthesis' in window) || window.speechSynthesis.speaking) return;
+                try {
+                    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+                    const picked = pickVoiceForRole('radio');
+                    const v = picked.voice;
+                    const u = new SpeechSynthesisUtterance(pick.text);
+                    u.lang = v ? v.lang : 'es-UY';
+                    if (v) u.voice = v;
+                    u.volume = 0.12;
+                    u.rate = pick.rate + 0.04;
+                    u.pitch = picked.isFallbackFemale ? 0.74 : 1.04;
+                    window.speechSynthesis.speak(u);
+                } catch (e) {}
+            });
+        }
+
+        function scheduleNextSpicaSnippet(initialDelayMs) {
+            if (!spicaOn) return;
+            if (spicaTimer) clearTimeout(spicaTimer);
+            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (18000 + Math.random() * 18000);
+            spicaTimer = setTimeout(() => {
+                if (!spicaOn) return;
+                playSpicaFootballSnippet();
+                scheduleNextSpicaSnippet();
+            }, delayMs);
+        }
+
+        function refreshSpicaUI() {
+            spicaWrap.classList.toggle('spica-on', spicaOn);
+            if (spicaStatusEl) spicaStatusEl.textContent = spicaOn ? 'SPICA ON' : 'SPICA OFF';
+        }
+
+        function startSpicaIfEnabled() {
+            if (!spicaOn) return;
+            startSpicaBed();
+            if (!spicaTimer) scheduleNextSpicaSnippet(2800);
+        }
+
+        function toggleSpicaRadio(e) {
+            e.stopPropagation();
+            spicaOn = !spicaOn;
+            localStorage.setItem('bt_spica_on', spicaOn ? '1' : '0');
+            refreshSpicaUI();
+            if (spicaOn) {
+                playSpicaTuneClick();
+                startSpicaBed();
+                scheduleNextSpicaSnippet(1600);
+                if (typeof setStatus === 'function') {
+                    setStatus('📻 Radio Spica prendida bajito — fútbol uruguayo en AM.');
+                }
+            } else {
+                stopSpicaBed();
+                if (typeof setStatus === 'function') {
+                    setStatus('📻 Radio Spica apagada.');
+                }
+            }
+        }
+        spicaEl.addEventListener('click', toggleSpicaRadio);
+        spicaStatusEl.addEventListener('click', toggleSpicaRadio);
+        refreshSpicaUI();
+
+        // =========================================================
+        // 17. CLASES MODE: CLEAR PASS / FAIL + CAPPED PESOS REWARDS
+        //     - Easy lessons (follow, draw, english): $0.50
+        //     - Bank pins (Por Banda): $0.75
+        //     - Massé (Clase 6): $1.00
+        //     - Session cap ("tops"): $5.00 max
+        // =========================================================
+        const CLASS_EARN_CAP = 5.00;
+        let classEarnedSession = 0;
+        let classShotSnapshot = null;
+
+        // Capture pre-shot positions in Clases mode
+        if (typeof window.executeShotForce === 'function' && !window.executeShotForce._classWrapped) {
+            const prevExec = window.executeShotForce;
+            window.executeShotForce = function () {
+                if (STATE.gameMode === 'clases' && STATE.currentTurn === 'player' && !STATE.trickDemoRunning) {
+                    const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
+                    const red = STATE.balls.find(b => b && b.type === 'red');
+                    const yel = STATE.balls.find(b => b && b.type === 'yellow');
+                    classShotSnapshot = {
+                        lesson: STATE.currentLesson,
+                        cueStartX: cue ? cue.x : 0,
+                        cueStartY: cue ? cue.y : 0,
+                        redStartX: red ? red.x : 0,
+                        redStartY: red ? red.y : 0,
+                        yelStartX: yel ? yel.x : 0,
+                        yelStartY: yel ? yel.y : 0,
+                        elevDeg: STATE.cueElevation || 0,
+                        spinX: STATE.spinX || 0,
+                        spinY: STATE.spinY || 0
+                    };
+                } else {
+                    classShotSnapshot = null;
+                }
+                return prevExec.apply(this, arguments);
+            };
+            window.executeShotForce._classWrapped = true;
+        }
+
+        // Evaluate PASS / FAIL when a Clases shot finishes
+        if (typeof window.finishTurn === 'function' && !window.finishTurn._classWrapped) {
+            const prevFinish = window.finishTurn;
+            window.finishTurn = function () {
+                const snap = classShotSnapshot;
+                const wasClases = STATE.gameMode === 'clases' && snap;
+                const preFoulPin = !!STATE.cueHitPinFoul;
+                let cueHitRed = false;
+                let cueHitYel = false;
+                const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
+                const red = STATE.balls.find(b => b && b.type === 'red');
+                const yel = STATE.balls.find(b => b && b.type === 'yellow');
+                if (wasClases && cue && cue.hasCollidedThisTurn) {
+                    const hitHas = (t) => t && (cue.hasCollidedThisTurn.has(t) || cue.hasCollidedThisTurn.has(t.type) || cue.hasCollidedThisTurn.has(t.color));
+                    cueHitRed = !!hitHas(red);
+                    cueHitYel = !!hitHas(yel);
+                }
+
+                const res = prevFinish.apply(this, arguments);
+
+                if (wasClases && cue) {
+                    classShotSnapshot = null;
+                    let passed = false;
+                    let reward = 0.50;
+                    let reason = '';
+
+                    if (snap.lesson === 'follow') {
+                        reward = 0.50;
+                        passed = cueHitRed && (cue.x > snap.redStartX - 10);
+                        reason = passed ? '¡Buen corrido! La blanca siguió hacia adelante.' : 'Pegale con golpe ALTO (Corrido) para que la blanca siga a la roja.';
+                    } else if (snap.lesson === 'draw') {
+                        reward = 0.50;
+                        passed = cueHitRed && (cue.x < snap.redStartX - 25);
+                        reason = passed ? '¡Excelente retroceso! La blanca volvió atrás.' : 'Pegale bien BAJO (Retroceso) para que la blanca vuelva hacia atrás.';
+                    } else if (snap.lesson === 'right_english') {
+                        reward = 0.50;
+                        passed = (cue.x > snap.cueStartX + 35);
+                        reason = passed ? '¡Perfecto efecto derecho en la banda!' : 'Tirale a la banda superior con efecto DERECHO para que abra a la derecha.';
+                    } else if (snap.lesson === 'left_english') {
+                        reward = 0.50;
+                        passed = (cue.x < snap.cueStartX - 35);
+                        reason = passed ? '¡Perfecto efecto izquierdo en la banda!' : 'Tirale a la banda superior con efecto IZQUIERDO para que abra a la izquierda.';
+                    } else if (snap.lesson === 'bank_pins') {
+                        reward = 0.75;
+                        passed = cueHitYel && !preFoulPin;
+                        reason = passed ? '¡Gran tiro por banda esquivando los palitos!' : (preFoulPin ? 'Falta: tocaste los palitos con tu bola.' : 'Usá la banda para llegar a la amarilla sin tocar los palitos.');
+                    } else if (snap.lesson === 'masse_practice') {
+                        reward = 1.00;
+                        passed = (cueHitRed || cueHitYel) && !preFoulPin && snap.elevDeg >= 20;
+                        reason = passed ? '¡Tremendo Massé! Curvaste alrededor de los palitos.' : (preFoulPin ? 'Falta: tocaste los palitos.' : 'Subí la elevación (20°+) con efecto para curvar alrededor de los palitos.');
+                    }
+
+                    if (passed) {
+                        let payText = '';
+                        if (classEarnedSession < CLASS_EARN_CAP) {
+                            const actual = Math.min(reward, Math.round((CLASS_EARN_CAP - classEarnedSession) * 100) / 100);
+                            classEarnedSession = Math.round((classEarnedSession + actual) * 100) / 100;
+                            if (typeof window.addBarPesos === 'function') window.addBarPesos(actual);
+                            payText = ` +$${actual.toFixed(2)} pesos (Clases: $${classEarnedSession.toFixed(2)}/$${CLASS_EARN_CAP.toFixed(2)})`;
+                        } else {
+                            payText = ` (Tope de $${CLASS_EARN_CAP.toFixed(2)} alcanzado en Clases)`;
+                        }
+                        showShotBreakdown(`<span class="bt-pts-pos">✅ ¡APROBADO!${payText}</span><span class="bt-pts-detail">${reason}</span>`);
+                        if (typeof setStatus === 'function') setStatus(`✅ ¡APROBADO!${payText} — ${reason}`);
+                    } else {
+                        showShotBreakdown(`<span class="bt-pts-foul">❌ NO PASÓ</span><span class="bt-pts-detail">${reason}</span>`);
+                        if (typeof setStatus === 'function') setStatus(`❌ NO PASÓ — ${reason} (Presioná R para reintentar)`);
+                    }
+                }
+                return res;
+            };
+            window.finishTurn._classWrapped = true;
+        }
 
         if (vcrGroup) {
             vcrGroup.appendChild(stakesBtn);
