@@ -230,6 +230,8 @@
                 const fn = pendingAIShot;
                 pendingAIShot = null;
                 setTimeout(fn, 220);
+            } else if (typeof window._onMateoFinishedForRss === 'function') {
+                window._onMateoFinishedForRss();
             }
         }
 
@@ -3734,7 +3736,7 @@
                 left: 14px !important;
                 right: auto !important;
                 width: auto !important;
-                max-width: 136px !important;
+                max-width: 210px !important;
                 z-index: 952;
                 display: flex !important;
                 flex-direction: column;
@@ -3894,27 +3896,27 @@
             }
             #bt-spica-rss-box {
                 display: none;
-                width: 128px;
+                width: 196px;
                 box-sizing: border-box;
-                margin-top: 3px;
-                padding: 5px 6px;
-                border-radius: 6px;
-                background: rgba(18, 9, 4, 0.90);
-                border: 1px solid rgba(201, 161, 74, 0.55);
+                margin-top: 4px;
+                padding: 7px 9px;
+                border-radius: 7px;
+                background: rgba(18, 9, 4, 0.92);
+                border: 1px solid rgba(201, 161, 74, 0.65);
                 color: #f5e8ce;
-                font-size: 9.5px;
-                line-height: 1.28;
+                font-size: 11.5px;
+                line-height: 1.35;
                 text-align: left;
-                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.72);
                 cursor: pointer;
                 word-break: break-word;
             }
             #bt-spica-rss-box .bt-rss-hdr {
-                font-size: 8px;
+                font-size: 9px;
                 font-weight: 800;
-                letter-spacing: 0.4px;
+                letter-spacing: 0.5px;
                 color: #7dff9b;
-                margin-bottom: 2px;
+                margin-bottom: 3px;
                 text-transform: uppercase;
             }
             #bt-spica-rss-box.rss-err {
@@ -4180,27 +4182,45 @@
             'spica_atajada'
         ];
 
-        async function playSpicaFootballSnippet() {
-            if (!spicaOn) return;
-            if (voiceAnnouncementBusy || STATE.isCharging) return;
+        let lastRssReadAt = 0;
 
-            // Woman voice is ONLY for real RSS headlines when in RSS mode
+        function isTableIdleForRss() {
+            if (!spicaOn) return false;
+            if (voiceAnnouncementBusy || STATE.shotInProgress || STATE.isCharging || STATE.trickDemoRunning || STATE.isInstantReplay) {
+                return false;
+            }
+            if (Array.isArray(STATE.balls) && STATE.balls.some(b => Math.hypot(b.vx || 0, b.vy || 0) > 0.05)) {
+                return false;
+            }
+            return true;
+        }
+
+        async function playSpicaFootballSnippet(forceNow) {
+            if (!spicaOn) return;
+            if (!forceNow && !isTableIdleForRss()) return;
+
+            // Strict separation: when in RSS mode, NEVER play VOZ radio clips
             if (spicaSourceMode === 'rss') {
+                if (activeAmbientAudio && activeAmbientAudio._isSpicaClip) {
+                    try { activeAmbientAudio.pause(); activeAmbientAudio.currentTime = 0; } catch (e) {}
+                    activeAmbientAudio = null;
+                }
                 const items = await fetchUruguayanRssHeadlines(false);
-                if (!spicaOn) return; // Re-check in case radio was turned OFF during fetch
+                if (!spicaOn || spicaSourceMode !== 'rss') return;
+                if (!forceNow && !isTableIdleForRss()) return;
                 if (items && items.length) {
                     const idx = spicaRssIndex % items.length;
                     const line = items[idx];
                     spicaRssIndex++;
+                    lastRssReadAt = Date.now();
                     setSpicaRssBox(`📰 RSS ${idx + 1}/${items.length}`, line, false);
                     speakFaintRssLine(line);
-                    return;
                 }
-                // If RSS has no headlines, keep the error/status visible and stay quiet
                 return;
             }
 
-            // VOZ mode: faint male Uruguayan fútbol MP3 clips (never the woman's voice)
+            // VOZ mode ONLY (strictly skipped when RSS is selected)
+            if (spicaSourceMode !== 'voz') return;
             if (spicaHumLevel <= 0.01) return;
             const clip = SPICA_MALE_CLIPS[spicaRssIndex % SPICA_MALE_CLIPS.length];
             spicaRssIndex++;
@@ -4212,13 +4232,29 @@
         function scheduleNextSpicaSnippet(initialDelayMs) {
             if (!spicaOn) return;
             if (spicaTimer) clearTimeout(spicaTimer);
-            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (28000 + Math.random() * 20000);
+            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (30000 + Math.random() * 18000);
             spicaTimer = setTimeout(async () => {
                 if (!spicaOn) return;
-                await playSpicaFootballSnippet();
-                if (spicaOn) scheduleNextSpicaSnippet();
+                if (isTableIdleForRss()) {
+                    await playSpicaFootballSnippet(false);
+                    if (spicaOn) scheduleNextSpicaSnippet();
+                } else {
+                    // Balls are rolling or Mateo is speaking — wait until idle
+                    scheduleNextSpicaSnippet(3500);
+                }
             }, delayMs);
         }
+
+        // Trigger RSS reading right after Mateo finishes speaking (balls stopped, low CPU)
+        window._onMateoFinishedForRss = function () {
+            if (!spicaOn || spicaSourceMode !== 'rss') return;
+            if (Date.now() - lastRssReadAt < 25000) return;
+            setTimeout(() => {
+                if (isTableIdleForRss()) {
+                    playSpicaFootballSnippet(false);
+                }
+            }, 900);
+        };
 
         function refreshSpicaSrcBtn() {
             const b = document.getElementById('bt-spica-src-btn');
