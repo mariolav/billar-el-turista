@@ -4609,6 +4609,7 @@
                 justify-content: space-between;
                 width: 100%;
                 cursor: grab;
+                touch-action: none;
                 padding: 0 2px 2px 2px;
                 font-size: 9px;
                 font-weight: 800;
@@ -4913,21 +4914,22 @@
         const tvSizeBtn = document.getElementById('bt-tv-size-btn');
 
         function applyTvPosition() {
+            const tvW = tvBig ? 356 : 226;
             if (tvPos) {
-                const maxX = Math.max(10, window.innerWidth - tvWrap.offsetWidth - 44);
+                const maxX = Math.max(10, window.innerWidth - tvW - 14);
                 const maxY = Math.max(10, window.innerHeight - 120);
                 const x = Math.max(6, Math.min(maxX, tvPos.x));
                 const y = Math.max(6, Math.min(maxY, tvPos.y));
-                tvWrap.style.left = x + 'px';
-                tvWrap.style.top = y + 'px';
-                tvWrap.style.right = 'auto';
+                tvWrap.style.setProperty('left', x + 'px', 'important');
+                tvWrap.style.setProperty('top', y + 'px', 'important');
+                tvWrap.style.setProperty('right', 'auto', 'important');
             } else {
-                tvWrap.style.left = 'auto';
-                tvWrap.style.right = '44px';
+                tvWrap.style.setProperty('left', 'auto', 'important');
+                tvWrap.style.setProperty('right', '44px', 'important');
                 const header = document.querySelector('header');
                 if (header) {
                     const bottom = Math.ceil(header.getBoundingClientRect().bottom);
-                    tvWrap.style.top = Math.max(70, bottom + 4) + 'px';
+                    tvWrap.style.setProperty('top', Math.max(70, bottom + 4) + 'px', 'important');
                 }
             }
         }
@@ -4956,6 +4958,7 @@
             let dragOffX = 0, dragOffY = 0;
             tvDragBar.addEventListener('pointerdown', (e) => {
                 if (e.target && e.target.id === 'bt-tv-size-btn') return;
+                e.preventDefault();
                 e.stopPropagation();
                 draggingTv = true;
                 const rect = tvWrap.getBoundingClientRect();
