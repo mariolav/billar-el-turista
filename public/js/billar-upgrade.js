@@ -2735,7 +2735,7 @@
                 if (!AC) return null;
                 barAudioCtx = new AC();
                 barMasterGain = barAudioCtx.createGain();
-                barMasterGain.gain.value = 0.24;
+                barMasterGain.gain.value = 0.15;
                 barMasterGain.connect(barAudioCtx.destination);
             }
             if (barAudioCtx.state === 'suspended') {
@@ -2966,7 +2966,7 @@
                 activeAmbientAudio = null;
             }
             const audio = new Audio(`./audio/${clipKey}.mp3`);
-            audio.volume = Math.max(0.05, Math.min(1, vol || 0.25));
+            audio.volume = Math.max(0.01, Math.min(1, vol || 0.04));
             activeAmbientAudio = audio;
             let handled = false;
             const finish = () => {
@@ -3002,15 +3002,15 @@
                 if (!barAmbientOn) return;
                 setTimeout(() => playCappuccinoSteam(pick.isCortado), 420);
             };
-            playAmbientClip(pick.clip, 0.11, after, () => {
-                speakDistantBarVoice(pick.text, 0.10, 0.84, 1.0, after, false, true);
+            playAmbientClip(pick.clip, 0.04, after, () => {
+                speakDistantBarVoice(pick.text, 0.04, 0.84, 1.0, after, false, true);
             });
         }
 
         // Manolo telling a distant table where to get fresh bizcochos
         function playManoloPanaderiaLine(vol) {
             if (!barAmbientOn) return;
-            const v = vol || 0.11;
+            const v = vol || 0.04;
             playAmbientClip('mozo_panaderia', v, null, () => {
                 speakDistantBarVoice('Bizcochos en la panadería de al lado, fresquitos. Los elige y paga usted.', v, 0.85, 0.98, null, false, true);
             });
@@ -3031,8 +3031,8 @@
             ];
             const pool = tipAmount >= 0.50 ? goodTipJokes : badTipJokes;
             const pick = pool[Math.floor(Math.random() * pool.length)];
-            playAmbientClip(pick.clip, 0.13, null, () => {
-                speakDistantBarVoice(pick.text, 0.11, 0.85, 1.0, null, false, true);
+            playAmbientClip(pick.clip, 0.06, null, () => {
+                speakDistantBarVoice(pick.text, 0.05, 0.85, 1.0, null, false, true);
             });
         }
 
@@ -3044,8 +3044,8 @@
                 { clip: 'boys_2', text: '¡Dale, vamos a las maquinitas!' }
             ];
             const pick = lines[Math.floor(Math.random() * lines.length)];
-            playAmbientClip(pick.clip, 0.10, null, () => {
-                speakDistantBarVoice(pick.text, 0.10, 1.32, 1.12, null, false, false);
+            playAmbientClip(pick.clip, 0.035, null, () => {
+                speakDistantBarVoice(pick.text, 0.035, 1.32, 1.12, null, false, false);
             });
         }
 
@@ -3058,10 +3058,10 @@
                 { clip: 'drunk_3', text: '¡Toto! Arriba el Carbonero... abrime, bo, si yo no tomé nada...' }
             ];
             const pick = shouts[Math.floor(Math.random() * shouts.length)];
-            playAmbientClip(pick.clip, 0.10, null, () => {
+            playAmbientClip(pick.clip, 0.025, null, () => {
                 const picked = pickVoiceByGender(false, false);
                 if (picked && !picked.isFallbackFemale) {
-                    speakDistantBarVoice(pick.text, 0.10, 0.72, 0.80, null, false);
+                    speakDistantBarVoice(pick.text, 0.025, 0.72, 0.80, null, false);
                 }
             });
         }
@@ -3089,8 +3089,8 @@
             ];
             const pool = Math.random() < 0.18 ? nacionalLines : regularLines;
             const pick = pool[Math.floor(Math.random() * pool.length)];
-            playAmbientClip(pick.clip, 0.10, null, () => {
-                speakDistantBarVoice(pick.text, 0.09, 0.84, 0.98, null, false);
+            playAmbientClip(pick.clip, 0.035, null, () => {
+                speakDistantBarVoice(pick.text, 0.035, 0.84, 0.98, null, false);
             });
         }
 
@@ -3149,8 +3149,8 @@
                 { clip: 'bar_f_6', text: 'Sí, sí, claro, después te cuento' }
             ];
             const pick = customerLines[Math.floor(Math.random() * customerLines.length)];
-            playAmbientClip(pick.clip, 0.10, null, () => {
-                speakDistantBarVoice(pick.text, 0.09, 1.15, 1.03, null, true);
+            playAmbientClip(pick.clip, 0.035, null, () => {
+                speakDistantBarVoice(pick.text, 0.035, 1.15, 1.03, null, true);
             });
         }
 
@@ -3170,7 +3170,7 @@
                     if (r < 0.15) playFaintMixedChatterVoice();
                     else if (r < 0.36) playDistantMaleBarTalk();
                     else if (r < 0.50) playBarWaiterOrder();
-                    else if (r < 0.58) playManoloPanaderiaLine(0.10);
+                    else if (r < 0.58) playManoloPanaderiaLine(0.035);
                     else if (r < 0.66) playDistantPenarolShout();
                     else if (r < 0.75) playBoysMaquinitas();
                     else if (r < 0.88) playBottleClink();
@@ -3294,7 +3294,7 @@
                 bakeryRow.addEventListener('click', () => {
                     document.getElementById('bt-bar-order-msg').style.color = '#f5d27a';
                     document.getElementById('bt-bar-order-msg').textContent = 'Manolo: "Bizcochos en la panadería de al lado, fresquitos. Los elige y paga usted."';
-                    playManoloPanaderiaLine(0.16);
+                    playManoloPanaderiaLine(0.08);
                 });
             }
 
@@ -3373,7 +3373,7 @@
                 ? (barman === 'Julio' ? 'mozo_vuelta_julio' : 'mozo_vuelta_toto')
                 : (barman === 'Julio' ? 'mozo_orden_julio' : 'mozo_orden_toto');
 
-            playAmbientClip(mozoClip, 0.22, afterSpeak, () => {
+            playAmbientClip(mozoClip, 0.12, afterSpeak, () => {
                 if ('speechSynthesis' in window) {
                     try {
                         if (window.speechSynthesis.paused) window.speechSynthesis.resume();
@@ -3382,7 +3382,7 @@
                         const u = new SpeechSynthesisUtterance(phrase);
                         u.lang = mozoVoice ? mozoVoice.lang : 'es-ES';
                         if (mozoVoice) u.voice = mozoVoice;
-                        u.volume = 0.20;
+                        u.volume = 0.10;
                         u.rate = 1.02;
                         u.pitch = pickedMozo.isFallbackFemale ? 0.66 : 0.84;
                         u.onend = afterSpeak;
@@ -3698,24 +3698,32 @@
 
         // =========================================================
         // 16. VINTAGE SPICA TRANSISTOR RADIO (RSS VOICE READER + AM HUM)
-        //     Reads Uruguayan RSS feeds (El País, Montevideo Portal, etc.)
-        //     faintly with TTS + fallback to local AM mix/clips, repeating slowly
+        //     - Detects file:// protocol (Origin null) and skips external CORS/proxy calls
+        //     - On http(s)://, tries El País UY first (avoiding 422 on Montevideo Portal/Subrayado)
+        //     - Never touches missing spica_radio_mix.mp3
         // =========================================================
         let spicaOn = localStorage.getItem('bt_spica_on') === '1';
         let spicaHumLevel = parseFloat(localStorage.getItem('bt_spica_hum'));
         if (isNaN(spicaHumLevel) || spicaHumLevel < 0 || spicaHumLevel > 1) spicaHumLevel = 0.25;
         let spicaBedNode = null;
         let spicaBedGain = null;
-        let spicaMixAudio = null;
         let spicaTimer = null;
         let spicaRssItems = [];
         let spicaRssIndex = 0;
         let spicaRssFetchedAt = 0;
-        let spicaSourceMode = localStorage.getItem('bt_spica_source') || 'rss'; // 'rss' | 'mix'
+        let spicaRssBackoffUntil = 0;
+        let spicaSourceMode = localStorage.getItem('bt_spica_source') || 'rss'; // 'rss' | 'voz'
 
+        const IS_FILE_PROTOCOL = (window.location && window.location.protocol === 'file:');
         const SPICA_RSS_FEEDS = [
-            { name: 'El País UY', url: 'https://www.elpais.com.uy/rss/futbol' },
-            { name: 'Montevideo Portal', url: 'https://www.montevideo.com.uy/anxml.aspx?59' }
+            { name: 'El País UY', url: 'https://www.elpais.com.uy/rss/futbol' }
+        ];
+
+        const SPICA_FALLBACK_LINES = [
+            '¡Gooooooooool! ¡Gooooool de Peñarol en el Centenario!',
+            'Sale Uruguay desde el fondo con la Celeste...',
+            'Clásico del Río de la Plata, Uruguay frente a Brasil...',
+            'Tiro de esquina para el aurinegro en la Ámsterdam...'
         ];
 
         const spicaStyle = document.createElement('style');
@@ -3891,7 +3899,7 @@
         spicaWrap.id = 'bt-spica-wrap';
         const holesHtml = Array.from({ length: 16 }).map(() => '<span class="bt-spica-hole"></span>').join('');
         spicaWrap.innerHTML = `
-            <div id="bt-spica-radio" title="Radio Spica (AM) — Clic para prender / apagar RSS o Mix">
+            <div id="bt-spica-radio" title="Radio Spica (AM) — Clic para prender / apagar RSS o Voz">
                 <div class="bt-spica-wheel"></div>
                 <div class="bt-spica-grille">${holesHtml}</div>
                 <div class="bt-spica-brand">SPICA</div>
@@ -3903,10 +3911,10 @@
                 </div>
             </div>
             <div class="bt-spica-status" id="bt-spica-status">SPICA OFF</div>
-            <div class="bt-spica-hum-ctrl" title="Zumbido AM (0% = sin zumbido) y RSS / MIX">
+            <div class="bt-spica-hum-ctrl" title="Zumbido AM (0% = sin zumbido) y RSS / VOZ">
                 <span style="font-size:8px;color:#f5d27a;">🔊</span>
                 <input type="range" id="bt-spica-hum-slider" min="0" max="1" step="0.05" value="${spicaHumLevel}">
-                <button type="button" id="bt-spica-src-btn" title="Cambiar entre RSS en voz y Mix Local" style="font-size:7.5px;font-weight:800;padding:1px 4px;border-radius:3px;border:1px solid #c9a14a;background:#2b170b;color:#f5d27a;cursor:pointer;">RSS</button>
+                <button type="button" id="bt-spica-src-btn" title="Cambiar entre RSS en voz y Voz local" style="font-size:7.5px;font-weight:800;padding:1px 4px;border-radius:3px;border:1px solid #c9a14a;background:#2b170b;color:#f5d27a;cursor:pointer;">RSS</button>
             </div>
         `;
         document.body.appendChild(spicaWrap);
@@ -3930,9 +3938,6 @@
         function applySpicaHumGain() {
             if (spicaBedGain && barAudioCtx) {
                 spicaBedGain.gain.setTargetAtTime(spicaHumLevel * 0.025, barAudioCtx.currentTime, 0.05);
-            }
-            if (spicaMixAudio) {
-                spicaMixAudio.volume = Math.max(0.02, Math.min(0.16, 0.02 + spicaHumLevel * 0.14));
             }
         }
 
@@ -4010,23 +4015,8 @@
             spicaBedGain = g;
         }
 
-        function startSpicaMixLoop() {
-            if (spicaMixAudio) return;
-            const a = new Audio('./audio/spica_radio_mix.mp3');
-            a.loop = true;
-            a.volume = Math.max(0.02, Math.min(0.16, 0.02 + spicaHumLevel * 0.14));
-            spicaMixAudio = a;
-            a.onerror = () => { spicaMixAudio = null; };
-            const p = a.play();
-            if (p && typeof p.catch === 'function') p.catch(() => { spicaMixAudio = null; });
-        }
-
         function stopSpicaBed() {
             if (spicaTimer) { clearTimeout(spicaTimer); spicaTimer = null; }
-            if (spicaMixAudio) {
-                try { spicaMixAudio.pause(); spicaMixAudio.currentTime = 0; } catch (e) {}
-                spicaMixAudio = null;
-            }
             if (spicaBedNode) {
                 try { spicaBedNode.stop(); } catch (e) {}
                 spicaBedNode = null;
@@ -4034,7 +4024,7 @@
             }
         }
 
-        function cleanRssTitle(raw) {
+        function cleanRssText(raw) {
             return String(raw || '')
                 .replace(/<!\[CDATA\[|\]\]>/g, '')
                 .replace(/<[^>]+>/g, ' ')
@@ -4043,49 +4033,66 @@
                 .trim();
         }
 
+        function stripOutletPrefix(text) {
+            return String(text || '')
+                .replace(/^(montevideo portal|el pa[ií]s( uy)?|subrayado|radio spica)\s*[:\-–—]\s*/i, '')
+                .trim();
+        }
+
         async function fetchUruguayanRssHeadlines() {
             const now = Date.now();
-            if (spicaRssItems.length && (now - spicaRssFetchedAt) < 15 * 60 * 1000) {
+            if (spicaRssItems.length && (now - spicaRssFetchedAt) < 20 * 60 * 1000) {
                 return spicaRssItems;
             }
-            const collected = [];
-            for (const feed of SPICA_RSS_FEEDS) {
-                try {
-                    const proxyUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed.url)}`;
-                    const resp = await fetch(proxyUrl, { cache: 'no-store' });
-                    if (resp.ok) {
-                        const data = await resp.json();
-                        if (Array.isArray(data.items)) {
-                            data.items.slice(0, 6).forEach(it => {
-                                const t = cleanRssTitle(it.title);
-                                if (t) collected.push(`${feed.name}: ${t}`);
-                            });
-                        }
+            if (IS_FILE_PROTOCOL) return [];
+            try {
+                const resp = await fetch('./audio/spica_rss.json', { cache: 'no-store' });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    const list = Array.isArray(data && data.items)
+                        ? data.items.map(t => stripOutletPrefix(cleanRssText(t))).filter(Boolean)
+                        : [];
+                    if (list.length) {
+                        spicaRssItems = Array.from(new Set(list));
+                        spicaRssFetchedAt = now;
+                        spicaRssBackoffUntil = 0;
+                        return spicaRssItems;
                     }
-                } catch (e) {}
-                if (collected.length >= 6) break;
-            }
-            if (collected.length) {
-                spicaRssItems = collected;
-                spicaRssFetchedAt = now;
-            }
+                }
+            } catch (e) {}
             return spicaRssItems;
+        }
+
+        function pickYoungFemaleRssVoice() {
+            const allEs = getSpanishVoicesSorted();
+            const savedName = charVoices && charVoices.radio;
+            if (savedName && allEs.length) {
+                const exact = allEs.find(v => v.name === savedName);
+                if (exact && isVoiceFemale(exact)) return exact;
+            }
+            const youngHints = ['valentina', 'sofia', 'sofía', 'camila', 'elena', 'laura', 'lupe', 'dalia', 'paloma', 'sabina', 'helena'];
+            const females = allEs.filter(v => isVoiceFemale(v));
+            return (
+                females.find(v => youngHints.some(h => (v.name || '').toLowerCase().includes(h))) ||
+                females[0] ||
+                null
+            );
         }
 
         function speakFaintRssLine(lineText) {
             if (!spicaOn || voiceAnnouncementBusy || STATE.isCharging || !('speechSynthesis' in window)) return;
+            const cleaned = stripOutletPrefix(lineText);
+            if (!cleaned) return;
             try {
                 if (window.speechSynthesis.speaking) return;
                 if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-                const picked = pickVoiceForRole('radio');
-                const v = picked.voice;
-                const u = new SpeechSynthesisUtterance(lineText);
+                const v = pickYoungFemaleRssVoice();
+                const u = new SpeechSynthesisUtterance(cleaned);
                 u.lang = v ? v.lang : 'es-UY';
                 if (v) u.voice = v;
-                // Very faint, distant transistor radio voice (0.04 to 0.14 based on slider)
-                u.volume = Math.max(0.04, Math.min(0.14, 0.04 + spicaHumLevel * 0.10));
-                u.rate = 0.94;
-                u.pitch = picked.isFallbackFemale ? 0.74 : 0.96;
+                u.volume = Math.max(0.05, Math.min(0.15, 0.05 + spicaHumLevel * 0.10));
+                u.rate = 1.02;
+                u.pitch = v ? 1.18 : 1.24;
                 window.speechSynthesis.speak(u);
             } catch (e) {}
         }
@@ -4094,7 +4101,7 @@
             if (!spicaOn) return;
             if (voiceAnnouncementBusy || STATE.isCharging) return;
 
-            if (spicaSourceMode === 'rss') {
+            if (spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) {
                 const items = await fetchUruguayanRssHeadlines();
                 if (items && items.length) {
                     const line = items[spicaRssIndex % items.length];
@@ -4104,23 +4111,14 @@
                 }
             }
 
-            // Fallback: local AM mix or short MP3 clip
-            const clips = [
-                { clip: 'spica_gol_penarol', text: '¡Gooooooooool! ¡Gooooool de Peñarol!' },
-                { clip: 'spica_gol_uruguay', text: '¡Gooooooooool! ¡Gooooool de Uruguay!' },
-                { clip: 'spica_penarol_1', text: 'Ataca Peñarol por la derecha...' },
-                { clip: 'spica_uruguay_1', text: 'Sale Uruguay desde el fondo con la Celeste...' }
-            ];
-            const pick = clips[Math.floor(Math.random() * clips.length)];
-            playAmbientClip(pick.clip, Math.max(0.03, Math.min(0.10, 0.03 + spicaHumLevel * 0.07)), null, () => {
-                speakFaintRssLine(pick.text);
-            });
+            const fb = SPICA_FALLBACK_LINES[spicaRssIndex % SPICA_FALLBACK_LINES.length];
+            spicaRssIndex++;
+            speakFaintRssLine(fb);
         }
 
         function scheduleNextSpicaSnippet(initialDelayMs) {
             if (!spicaOn) return;
             if (spicaTimer) clearTimeout(spicaTimer);
-            // Slow repeating cadence (24–42s) so it feels like a far-away radio repeating headlines
             const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (24000 + Math.random() * 18000);
             spicaTimer = setTimeout(async () => {
                 if (!spicaOn) return;
@@ -4132,15 +4130,15 @@
         function refreshSpicaSrcBtn() {
             const b = document.getElementById('bt-spica-src-btn');
             if (!b) return;
-            b.textContent = spicaSourceMode === 'rss' ? 'RSS' : 'MIX';
-            b.style.color = spicaSourceMode === 'rss' ? '#7dff9b' : '#f5d27a';
+            b.textContent = (spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) ? 'RSS' : 'VOZ';
+            b.style.color = (spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) ? '#7dff9b' : '#f5d27a';
         }
 
         function refreshSpicaUI() {
             spicaWrap.classList.toggle('spica-on', spicaOn);
             if (spicaStatusEl) {
                 spicaStatusEl.textContent = spicaOn
-                    ? (spicaSourceMode === 'rss' ? 'SPICA RSS' : 'SPICA MIX')
+                    ? ((spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL) ? 'SPICA RSS' : 'SPICA VOZ')
                     : 'SPICA OFF';
             }
             refreshSpicaSrcBtn();
@@ -4149,11 +4147,7 @@
         function startSpicaIfEnabled() {
             if (!spicaOn) return;
             startSpicaBed();
-            if (spicaSourceMode === 'mix') {
-                startSpicaMixLoop();
-            } else if (!spicaTimer) {
-                scheduleNextSpicaSnippet(1800);
-            }
+            if (!spicaTimer) scheduleNextSpicaSnippet(1800);
         }
 
         function toggleSpicaRadio(e) {
@@ -4164,16 +4158,12 @@
             if (spicaOn) {
                 playSpicaTuneClick();
                 startSpicaBed();
-                if (spicaSourceMode === 'mix') {
-                    startSpicaMixLoop();
-                } else {
-                    playSpicaFootballSnippet();
-                    scheduleNextSpicaSnippet(26000);
-                }
+                playSpicaFootballSnippet();
+                scheduleNextSpicaSnippet(28000);
                 if (typeof setStatus === 'function') {
-                    setStatus(spicaSourceMode === 'rss'
+                    setStatus((spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL)
                         ? '📻 Radio Spica RSS prendida bajito — leyendo titulares de Uruguay.'
-                        : '📻 Radio Spica Mix prendida bajito.');
+                        : '📻 Radio Spica Voz prendida bajito.');
                 }
             } else {
                 stopSpicaBed();
@@ -4188,19 +4178,15 @@
         if (spicaSrcBtn) {
             spicaSrcBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                spicaSourceMode = spicaSourceMode === 'rss' ? 'mix' : 'rss';
+                spicaSourceMode = spicaSourceMode === 'rss' ? 'voz' : 'rss';
                 localStorage.setItem('bt_spica_source', spicaSourceMode);
                 refreshSpicaUI();
                 if (spicaOn) {
                     stopSpicaBed();
                     playSpicaTuneClick();
                     startSpicaBed();
-                    if (spicaSourceMode === 'mix') {
-                        startSpicaMixLoop();
-                    } else {
-                        playSpicaFootballSnippet();
-                        scheduleNextSpicaSnippet(26000);
-                    }
+                    playSpicaFootballSnippet();
+                    scheduleNextSpicaSnippet(28000);
                 }
             });
         }
