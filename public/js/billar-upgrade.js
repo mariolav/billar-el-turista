@@ -551,6 +551,9 @@
                 <h2 id="bt-winner-title">🏆 ¡GANADOR!</h2>
                 <p id="bt-winner-sub"></p>
                 <button type="button" class="bt-winner-btn" id="bt-winner-restart">🔄 Nueva Partida</button> <button type="button" class="bt-winner-btn" id="bt-winner-arrime" style="margin-left:8px;background:#3a1a0e;color:#f5d27a;border-color:#c9a14a;">🎯 Arrime</button>
+                <div id="bt-winner-vuelta-wrap" style="margin-top:12px;display:none;">
+                    <button type="button" class="bt-winner-btn" id="bt-winner-vuelta" style="background:linear-gradient(180deg,#ff9f43 0%,#c96a12 100%);color:#170c05;border-color:#ffe0a8;">🍻 ¡Manda la Vuelta! (Invitar al Bar)</button>
+                </div>
             </div>
         `;
         document.body.appendChild(winnerOverlay);
@@ -633,10 +636,27 @@
                     }
                 }
 
+                let prizeNote = '';
+                const vueltaWrap = document.getElementById('bt-winner-vuelta-wrap');
+                if (winnerTurn === 'player') {
+                    const margin = pScore - aScore;
+                    const isBigWin = (STATE.gameMode === 'casin' && margin >= 15) || (STATE.gameMode === 'carambola' && margin >= 5);
+                    const prize = isBigWin ? 25.00 : 15.00;
+                    if (typeof window.addBarPesos === 'function') window.addBarPesos(prize);
+                    prizeNote = isBigWin
+                        ? `
+💵 ¡Gran victoria! Ganaste $${prize.toFixed(2)} pesos — ¡ideal para mandar la vuelta!`
+                        : `
+💵 Ganaste $${prize.toFixed(2)} pesos para gastar en el bar.`;
+                    if (vueltaWrap) vueltaWrap.style.display = 'block';
+                } else {
+                    if (vueltaWrap) vueltaWrap.style.display = 'none';
+                }
+
                 document.getElementById('bt-winner-title').textContent = `🏆 ¡Ganó ${winnerName}!`;
                 document.getElementById('bt-winner-sub').style.whiteSpace = 'pre-line';
                 document.getElementById('bt-winner-sub').textContent =
-                    `Partida a ${target} puntos — ${getActiveSpeakerName('player')}: ${pScore} | ${getActiveSpeakerName('ai')}: ${aScore}${skillNote}`;
+                    `Partida a ${target} puntos — ${getActiveSpeakerName('player')}: ${pScore} | ${getActiveSpeakerName('ai')}: ${aScore}${skillNote}${prizeNote}`;
                 winnerOverlay.style.display = 'flex';
                 playClipSequence([winnerTurn === 'player' ? 'ganaste_partida' : 'gano_partida_rival'], `Partida terminada. Ganó ${winnerName}.`);
             }
@@ -1054,6 +1074,7 @@
 
         window.addEventListener('pointerdown', () => {
             warmHtmlAudio();
+            startBarAmbientIfEnabled();
             if (!audioUnlocked) {
                 audioUnlocked = true;
                 if (!STATE.waitingModeSelect && STATE.currentTurn && lastAnnouncedTurn === null) {
@@ -1109,15 +1130,25 @@
         const elevSlider = document.getElementById('bt-elev-slider');
         const elevVal = document.getElementById('bt-elev-val');
 
-        // Old-School Bar Plaque ("JUEGUE SUAVE") with Top Vintage Warning Light for Massé
+        // Old-School Bar Plaque ("JUEGUE SUAVE") with Horizontal Vintage Amber Tube LED Lamp
         const totoStyle = document.createElement('style');
         totoStyle.textContent = `
+            /* Ensure any Aplausos / Applause banner always sits cleanly ON TOP of the Juegue Suave lamp */
+            #applause-banner, #aplausos, .applause-banner, .aplausos-banner,
+            [id*="aplaus"], [id*="applaus"], [class*="aplaus"], [class*="applaus"] {
+                z-index: 995 !important;
+                position: fixed !important;
+                top: 66px !important;
+                left: 50% !important;
+                transform: translateX(-50%) !important;
+                pointer-events: none !important;
+            }
             #bt-juegue-suave-sign {
                 position: fixed;
                 top: 96px;
                 left: 50%;
                 transform: translateX(-50%);
-                z-index: 955;
+                z-index: 935;
                 display: flex;
                 flex-direction: column;
                 align-items: center;
@@ -1125,40 +1156,64 @@
                 font-family: Georgia, 'Times New Roman', serif;
                 user-select: none;
             }
-            .bt-lamp-housing {
+            .bt-tube-lamp-wrap {
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                margin-bottom: -3px;
+                margin-bottom: 3px;
+                position: relative;
             }
-            .bt-lamp-dome {
-                width: 22px;
-                height: 15px;
-                border-radius: 12px 12px 2px 2px;
-                background: radial-gradient(circle at 38% 32%, #6e5242 0%, #3a2319 75%, #22120b 100%);
-                border: 1.5px solid #8a6a38;
-                box-shadow: inset 0 2px 3px rgba(255,255,255,0.2);
+            .bt-tube-cord {
+                width: 2px;
+                height: 7px;
+                background: #8c2318;
+            }
+            .bt-tube-socket {
+                width: 14px;
+                height: 9px;
+                background: linear-gradient(90deg, #6e4f1d 0%, #f0cf7b 50%, #6e4f1d 100%);
+                border: 1px solid #3c260b;
+                border-radius: 2px 2px 1px 1px;
+                margin-bottom: -2px;
+                z-index: 2;
+            }
+            .bt-tube-glass {
+                width: 168px;
+                height: 9px;
+                border-radius: 6px;
+                background: linear-gradient(180deg, #fff3c4 0%, #ffaa2b 45%, #d96b00 100%);
+                border: 1px solid rgba(255, 226, 145, 0.85);
+                box-shadow:
+                    0 0 10px 2px rgba(255, 162, 24, 0.72),
+                    0 0 22px 6px rgba(255, 125, 0, 0.35),
+                    inset 0 1px 2px rgba(255, 255, 255, 0.85);
+                position: relative;
                 transition: background 0.15s ease, box-shadow 0.15s ease;
             }
-            .bt-lamp-collar {
-                width: 28px;
-                height: 5px;
-                background: linear-gradient(90deg, #6e4f1d 0%, #e4c16a 50%, #6e4f1d 100%);
-                border-radius: 2px 2px 0 0;
-                border: 1px solid #3c260b;
+            .bt-tube-glass::before,
+            .bt-tube-glass::after {
+                content: '';
+                position: absolute;
+                top: 1px;
+                bottom: 1px;
+                width: 2px;
+                background: rgba(255, 255, 240, 0.9);
             }
+            .bt-tube-glass::before { left: 24%; }
+            .bt-tube-glass::after { right: 24%; }
             .bt-plaque-plate {
-                background: linear-gradient(180deg, #321b0d 0%, #190c05 100%);
-                border: 1.5px solid #c9a14a;
-                border-radius: 6px;
-                padding: 3px 12px;
-                color: #edd7a6;
+                background: linear-gradient(180deg, #6b3e1b 0%, #3d210c 55%, #231105 100%);
+                border: 1.5px solid #d4a84f;
+                border-radius: 14px;
+                padding: 3px 18px;
+                color: #fce7b2;
                 font-size: 11px;
                 font-weight: 700;
-                letter-spacing: 1px;
+                letter-spacing: 1.1px;
                 text-transform: uppercase;
-                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+                box-shadow: 0 -2px 12px rgba(255, 160, 20, 0.28), 0 4px 14px rgba(0, 0, 0, 0.65);
                 white-space: nowrap;
+                text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
             }
             .bt-toto-sub {
                 display: none;
@@ -1169,35 +1224,35 @@
                 margin-top: 2px;
                 padding: 1px 7px;
                 border-radius: 4px;
-                background: rgba(25, 8, 4, 0.9);
+                background: rgba(25, 8, 4, 0.92);
                 border: 1px solid #ff6b6b;
                 color: #ffd57a;
             }
-            @keyframes btLampBlinkAmber {
+            @keyframes btTubeBlinkAmber {
                 0%, 100% {
-                    background: radial-gradient(circle at 38% 30%, #fff4b8 0%, #f5a623 55%, #9e5608 100%);
-                    box-shadow: 0 0 12px 3px rgba(245, 166, 35, 0.85), 0 0 24px 6px rgba(245, 166, 35, 0.35);
+                    background: linear-gradient(180deg, #fffbe0 0%, #ffbe3b 45%, #e67e00 100%);
+                    box-shadow: 0 0 16px 4px rgba(255, 180, 30, 0.95), 0 0 30px 10px rgba(255, 140, 0, 0.48);
                 }
                 50% {
-                    background: radial-gradient(circle at 38% 30%, #8c6326 0%, #4d2e0c 75%, #2b1706 100%);
-                    box-shadow: 0 0 2px 0 rgba(245, 166, 35, 0.2);
+                    background: linear-gradient(180deg, #a6762c 0%, #6b4110 50%, #3d2206 100%);
+                    box-shadow: 0 0 4px 1px rgba(255, 160, 20, 0.25);
                 }
             }
-            @keyframes btLampBlinkRed {
+            @keyframes btTubeBlinkRed {
                 0%, 100% {
-                    background: radial-gradient(circle at 38% 30%, #ffd6d6 0%, #ff2e2e 55%, #8f0000 100%);
-                    box-shadow: 0 0 16px 5px rgba(255, 46, 46, 0.95), 0 0 32px 10px rgba(255, 46, 46, 0.45);
+                    background: linear-gradient(180deg, #ffe0e0 0%, #ff3333 45%, #a80000 100%);
+                    box-shadow: 0 0 18px 5px rgba(255, 45, 45, 0.98), 0 0 34px 12px rgba(255, 30, 30, 0.52);
                 }
                 50% {
-                    background: radial-gradient(circle at 38% 30%, #7d2626 0%, #3d0909 75%, #220404 100%);
-                    box-shadow: 0 0 2px 0 rgba(255, 46, 46, 0.2);
+                    background: linear-gradient(180deg, #7d2626 0%, #3d0909 50%, #220404 100%);
+                    box-shadow: 0 0 4px 1px rgba(255, 45, 45, 0.25);
                 }
             }
-            #bt-juegue-suave-sign.masse-warn .bt-lamp-dome {
-                animation: btLampBlinkAmber 0.65s infinite;
+            #bt-juegue-suave-sign.masse-warn .bt-tube-glass {
+                animation: btTubeBlinkAmber 0.65s infinite;
             }
-            #bt-juegue-suave-sign.masse-fuming .bt-lamp-dome {
-                animation: btLampBlinkRed 0.34s infinite;
+            #bt-juegue-suave-sign.masse-fuming .bt-tube-glass {
+                animation: btTubeBlinkRed 0.34s infinite;
             }
             #bt-juegue-suave-sign.masse-fuming .bt-plaque-plate {
                 border-color: #ff6b6b;
@@ -1213,9 +1268,10 @@
         const juegueSign = document.createElement('div');
         juegueSign.id = 'bt-juegue-suave-sign';
         juegueSign.innerHTML = `
-            <div class="bt-lamp-housing">
-                <div class="bt-lamp-dome"></div>
-                <div class="bt-lamp-collar"></div>
+            <div class="bt-tube-lamp-wrap">
+                <div class="bt-tube-cord"></div>
+                <div class="bt-tube-socket"></div>
+                <div class="bt-tube-glass"></div>
             </div>
             <div class="bt-plaque-plate">✦ Juegue Suave ✦</div>
             <div class="bt-toto-sub" id="bt-toto-sub">😤 ¡Toto echa humo! ¡Cuidado el paño!</div>
@@ -1225,7 +1281,7 @@
             const header = document.querySelector('header');
             if (header) {
                 const bottom = Math.ceil(header.getBoundingClientRect().bottom);
-                juegueSign.style.top = Math.max(76, bottom + 6) + 'px';
+                juegueSign.style.top = Math.max(74, bottom + 4) + 'px';
             }
         }
         positionJuegueSign();
@@ -2178,6 +2234,7 @@
                 if (finishing) return;
                 finishing = true;
                 warmHtmlAudio();
+                startBarAmbientIfEnabled();
                 const nameInput = document.getElementById('bt-first-name');
                 if (nameInput) {
                     const typed = nameInput.value.trim();
@@ -2579,7 +2636,613 @@
             }
         });
 
+
+        // =========================================================
+        // 13. BAR EL TURISTA AMBIENT SOUND (Cappuccino Steamer + Bottles + Room Murmur)
+        //     100% Web Audio API (zero extra downloads), toggleable via ☕ Bar button
+        // =========================================================
+        let barAmbientOn = localStorage.getItem('bt_bar_ambient') !== '0';
+        let barAudioCtx = null;
+        let barMasterGain = null;
+        let barRoomNode = null;
+        let barEventTimer = null;
+
+        function ensureBarAudioCtx() {
+            if (!barAudioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return null;
+                barAudioCtx = new AC();
+                barMasterGain = barAudioCtx.createGain();
+                barMasterGain.gain.value = 0.65;
+                barMasterGain.connect(barAudioCtx.destination);
+            }
+            if (barAudioCtx.state === 'suspended') {
+                barAudioCtx.resume().catch(() => {});
+            }
+            return barAudioCtx;
+        }
+
+        function startBarRoomMurmur() {
+            const ac = ensureBarAudioCtx();
+            if (!ac || barRoomNode) return;
+            // Very soft warm bar room tone (filtered pink-ish noise)
+            const bufLen = ac.sampleRate * 3;
+            const buf = ac.createBuffer(1, bufLen, ac.sampleRate);
+            const data = buf.getChannelData(0);
+            let b0 = 0, b1 = 0, b2 = 0;
+            for (let i = 0; i < bufLen; i++) {
+                const w = Math.random() * 2 - 1;
+                b0 = 0.997 * b0 + w * 0.029;
+                b1 = 0.985 * b1 + w * 0.032;
+                b2 = 0.950 * b2 + w * 0.048;
+                data[i] = (b0 + b1 + b2) * 0.38;
+            }
+            const src = ac.createBufferSource();
+            src.buffer = buf;
+            src.loop = true;
+
+            const lpf = ac.createBiquadFilter();
+            lpf.type = 'lowpass';
+            lpf.frequency.value = 520;
+
+            const g = ac.createGain();
+            g.gain.value = 0.34;
+
+            src.connect(lpf);
+            lpf.connect(g);
+            g.connect(barMasterGain);
+            src.start();
+            barRoomNode = src;
+        }
+
+        function stopBarAmbient() {
+            if (barEventTimer) { clearTimeout(barEventTimer); barEventTimer = null; }
+            if (barRoomNode) {
+                try { barRoomNode.stop(); } catch (e) {}
+                barRoomNode = null;
+            }
+        }
+
+        // Espresso / Cappuccino steam wand submerged in milk
+        // isCortado=true -> shorter burst (~1.3-1.9s), false -> full capuchino (~3.4-4.6s)
+        function playCappuccinoSteam(isCortado) {
+            const ac = ensureBarAudioCtx();
+            if (!ac || !barAmbientOn) return;
+            const dur = isCortado ? (1.3 + Math.random() * 0.6) : (3.4 + Math.random() * 1.2);
+            const now = ac.currentTime;
+            const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate);
+            const d = buf.getChannelData(0);
+            // Pink-ish noise for warmer, deeper body instead of harsh tap-water white noise
+            let b0 = 0, b1 = 0, b2 = 0;
+            for (let i = 0; i < d.length; i++) {
+                const w = Math.random() * 2 - 1;
+                b0 = 0.996 * b0 + w * 0.05;
+                b1 = 0.980 * b1 + w * 0.07;
+                b2 = 0.920 * b2 + w * 0.12;
+                d[i] = (b0 + b1 + b2) * 0.95;
+            }
+
+            // Layer 1: Deep submerged-in-milk throaty rumble (320-580 Hz) with gentle bubble LFO
+            const srcLow = ac.createBufferSource();
+            srcLow.buffer = buf;
+
+            const lowFilter = ac.createBiquadFilter();
+            lowFilter.type = 'bandpass';
+            // Brief open-air hiss at start (0.2s), then drops deep as wand submerges into milk
+            lowFilter.frequency.setValueAtTime(1100, now);
+            lowFilter.frequency.exponentialRampToValueAtTime(340, now + 0.25);
+            lowFilter.frequency.linearRampToValueAtTime(480, now + dur * 0.7);
+            lowFilter.frequency.linearRampToValueAtTime(290, now + dur);
+            lowFilter.Q.value = 1.9;
+
+            const lowGain = ac.createGain();
+            lowGain.gain.setValueAtTime(0.0001, now);
+            lowGain.gain.linearRampToValueAtTime(0.55, now + 0.28);
+            lowGain.gain.setValueAtTime(0.48, now + dur * 0.78);
+            lowGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+            // Subtle milk-bubbling modulation (9-13 Hz)
+            const lfo = ac.createOscillator();
+            const lfoGain = ac.createGain();
+            lfo.frequency.value = 9 + Math.random() * 4;
+            lfoGain.gain.value = 65;
+            lfo.connect(lfoGain);
+            lfoGain.connect(lowFilter.frequency);
+
+            srcLow.connect(lowFilter);
+            lowFilter.connect(lowGain);
+            lowGain.connect(barMasterGain);
+
+            // Layer 2: Soft muffled steam texture (950-1350 Hz)
+            const srcMid = ac.createBufferSource();
+            srcMid.buffer = buf;
+
+            const midFilter = ac.createBiquadFilter();
+            midFilter.type = 'bandpass';
+            midFilter.frequency.setValueAtTime(1750, now);
+            midFilter.frequency.exponentialRampToValueAtTime(1050, now + 0.28);
+            midFilter.frequency.linearRampToValueAtTime(1250, now + dur * 0.75);
+            midFilter.frequency.linearRampToValueAtTime(850, now + dur);
+            midFilter.Q.value = 2.2;
+
+            const midGain = ac.createGain();
+            midGain.gain.setValueAtTime(0.0001, now);
+            midGain.gain.linearRampToValueAtTime(0.18, now + 0.22);
+            midGain.gain.setValueAtTime(0.14, now + dur * 0.75);
+            midGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+            srcMid.connect(midFilter);
+            midFilter.connect(midGain);
+            midGain.connect(barMasterGain);
+
+            srcLow.start(now);
+            srcMid.start(now);
+            lfo.start(now);
+            srcLow.stop(now + dur + 0.05);
+            srcMid.stop(now + dur + 0.05);
+            lfo.stop(now + dur + 0.05);
+        }
+
+        // Soft, unintelligible distant bar chatter (2-3 overlapping murmured voices across the room)
+        function playDistantChatter() {
+            const ac = ensureBarAudioCtx();
+            if (!ac || !barAmbientOn) return;
+            const dur = 2.6 + Math.random() * 2.2;
+            const now = ac.currentTime;
+            const voicesCount = 2 + (Math.random() < 0.5 ? 1 : 0);
+
+            for (let v = 0; v < voicesCount; v++) {
+                const vStart = now + Math.random() * 0.6;
+                const vDur = Math.max(1.2, dur - (vStart - now));
+                const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * vDur), ac.sampleRate);
+                const d = buf.getChannelData(0);
+                // Syllabic amplitude envelope so it sounds like muffled talking, not steady static
+                const sylRate = 3.2 + Math.random() * 2.4;
+                const phase = Math.random() * Math.PI * 2;
+                let last = 0;
+                for (let i = 0; i < d.length; i++) {
+                    const t = i / ac.sampleRate;
+                    const env = Math.max(0, 0.5 + 0.5 * Math.sin(2 * Math.PI * sylRate * t + phase) * Math.sin(2 * Math.PI * 0.7 * t));
+                    last = 0.85 * last + (Math.random() * 2 - 1) * 0.15;
+                    d[i] = last * env;
+                }
+                const src = ac.createBufferSource();
+                src.buffer = buf;
+
+                // Vocal formant bandpass (far-away muffled voice range)
+                const bpf = ac.createBiquadFilter();
+                bpf.type = 'bandpass';
+                bpf.frequency.value = 380 + v * 170 + Math.random() * 90;
+                bpf.Q.value = 2.6;
+
+                const g = ac.createGain();
+                g.gain.setValueAtTime(0.0001, vStart);
+                g.gain.linearRampToValueAtTime(0.16, vStart + 0.35);
+                g.gain.setValueAtTime(0.14, vStart + vDur * 0.72);
+                g.gain.exponentialRampToValueAtTime(0.0001, vStart + vDur);
+
+                src.connect(bpf);
+                bpf.connect(g);
+                g.connect(barMasterGain);
+                src.start(vStart);
+                src.stop(vStart + vDur + 0.05);
+            }
+        }
+
+        // Helper: distant background voice callout (never overlaps Mateo or a charging shot)
+        function speakDistantBarVoice(text, vol, pitch, rate, onDone) {
+            if (!barAmbientOn || voiceAnnouncementBusy || STATE.isCharging || !('speechSynthesis' in window) || window.speechSynthesis.speaking) {
+                if (onDone) onDone();
+                return;
+            }
+            try {
+                if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = selectedVoice ? selectedVoice.lang : 'es-UY';
+                if (selectedVoice) u.voice = selectedVoice;
+                u.volume = vol;
+                u.rate = rate;
+                u.pitch = pitch;
+                let fired = false;
+                const done = () => { if (!fired) { fired = true; if (onDone) onDone(); } };
+                u.onend = done;
+                u.onerror = done;
+                setTimeout(done, 3200);
+                window.speechSynthesis.speak(u);
+            } catch (e) {
+                if (onDone) onDone();
+            }
+        }
+
+        // Mozo calling out to the barman from across the bar, then the espresso machine kicks in
+        function playBarWaiterOrder() {
+            if (!barAmbientOn) return;
+            const orders = [
+                { text: '¡Marche un capuchino para la mesa del fondo!', isCortado: false },
+                { text: '¡Marche un capuchino!', isCortado: false },
+                { text: '¡Marche un cortado con bizcochos!', isCortado: true },
+                { text: '¡Marche un cortado!', isCortado: true }
+            ];
+            const pick = orders[Math.floor(Math.random() * orders.length)];
+
+            speakDistantBarVoice(pick.text, 0.34, 0.86, 1.0, () => {
+                if (!barAmbientOn) return;
+                setTimeout(() => playCappuccinoSteam(pick.isCortado), 420);
+            });
+        }
+
+        // Rare, far-away bar regular cheering for Peñarol / calling Toto
+        function playDistantPenarolShout() {
+            if (!barAmbientOn) return;
+            const shouts = [
+                '¡Totooo, vamo el Manya!',
+                '¡Vamo Peñarol nomás!',
+                '¡Toto, traé otra vuelta que hoy gana el Manya!',
+                '¡Arriba el Carbonero, Toto!'
+            ];
+            const text = shouts[Math.floor(Math.random() * shouts.length)];
+            // Very soft & slightly lower pitch so it sounds far from the billiard table
+            speakDistantBarVoice(text, 0.27, 0.80, 0.96);
+        }
+
+        // Bottle / glass clink (double resonant tink)
+        function playBottleClink() {
+            const ac = ensureBarAudioCtx();
+            if (!ac || !barAmbientOn) return;
+            const now = ac.currentTime;
+            const hits = Math.random() < 0.65 ? [0, 0.14 + Math.random() * 0.08] : [0];
+            hits.forEach((offset, idx) => {
+                const t = now + offset;
+                const baseFreq = 2100 + Math.random() * 900 + idx * 180;
+                [1, 1.47, 2.31].forEach((mult, mIdx) => {
+                    const osc = ac.createOscillator();
+                    const g = ac.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(baseFreq * mult, t);
+                    const amp = (mIdx === 0 ? 0.34 : (mIdx === 1 ? 0.18 : 0.08));
+                    g.gain.setValueAtTime(amp, t);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22 + mIdx * 0.05);
+                    osc.connect(g);
+                    g.connect(barMasterGain);
+                    osc.start(t);
+                    osc.stop(t + 0.32);
+                });
+            });
+        }
+
+        // Porcelain coffee cup placed on saucer
+        function playCupSaucer() {
+            const ac = ensureBarAudioCtx();
+            if (!ac || !barAmbientOn) return;
+            const now = ac.currentTime;
+            const osc = ac.createOscillator();
+            const g = ac.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(1450 + Math.random() * 350, now);
+            osc.frequency.exponentialRampToValueAtTime(980, now + 0.09);
+            g.gain.setValueAtTime(0.30, now);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+            osc.connect(g);
+            g.connect(barMasterGain);
+            osc.start(now);
+            osc.stop(now + 0.13);
+        }
+
+        // Faint mixed-sex distant bar voices & far-away laughs (hard to make out, just atmosphere)
+        function playFaintMixedChatterVoice() {
+            if (!barAmbientOn || voiceAnnouncementBusy || STATE.isCharging || !('speechSynthesis' in window) || window.speechSynthesis.speaking) {
+                playDistantChatter();
+                return;
+            }
+            const snippets = [
+                'jajaja, no me digas',
+                'che, qué bárbaro',
+                'sí, sí, claro',
+                'jajaja, mirá vos',
+                'otro día te cuento',
+                'qué calor hace hoy, che',
+                'jajaja, tal cual',
+                'una más y nos vamos'
+            ];
+            const text = snippets[Math.floor(Math.random() * snippets.length)];
+            try {
+                if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+                const allEs = getSpanishVoicesSorted();
+                const femaleHints = ['female', 'mujer', 'elena', 'valentina', 'sofia', 'sofía', 'sabina', 'helena', 'laura', 'monica', 'mónica', 'paulina', 'dalia', 'paloma'];
+                const useFemale = Math.random() < 0.5;
+                let pickedVoice = selectedVoice;
+                if (allEs.length > 1) {
+                    const fem = allEs.find(v => femaleHints.some(h => (v.name || '').toLowerCase().includes(h)));
+                    const mal = allEs.find(v => !femaleHints.some(h => (v.name || '').toLowerCase().includes(h)));
+                    if (useFemale && fem) pickedVoice = fem;
+                    else if (!useFemale && mal) pickedVoice = mal;
+                }
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = pickedVoice ? pickedVoice.lang : 'es-UY';
+                if (pickedVoice) u.voice = pickedVoice;
+                u.volume = 0.17 + Math.random() * 0.05; // Very faint & far away
+                u.pitch = useFemale ? (1.18 + Math.random() * 0.12) : (0.76 + Math.random() * 0.1);
+                u.rate = 1.05 + Math.random() * 0.12;
+                window.speechSynthesis.speak(u);
+                // Layer subtle room chatter right underneath
+                playDistantChatter();
+            } catch (e) {
+                playDistantChatter();
+            }
+        }
+
+        let firstBarOrderPlayed = false;
+        function scheduleNextBarEvent(initialDelayMs) {
+            if (!barAmbientOn) return;
+            if (barEventTimer) clearTimeout(barEventTimer);
+            // Relaxed, occasional bar ambiance every 22–45 seconds so it never distracts
+            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (22000 + Math.random() * 23000);
+            barEventTimer = setTimeout(() => {
+                if (!barAmbientOn) return;
+                if (!firstBarOrderPlayed) {
+                    firstBarOrderPlayed = true;
+                    playFaintMixedChatterVoice();
+                } else {
+                    const r = Math.random();
+                    if (r < 0.24) playFaintMixedChatterVoice();
+                    else if (r < 0.38) playDistantChatter();
+                    else if (r < 0.56) playBarWaiterOrder();
+                    else if (r < 0.66) playDistantPenarolShout();
+                    else if (r < 0.85) playBottleClink();
+                    else playCupSaucer();
+                }
+                scheduleNextBarEvent();
+            }, delayMs);
+        }
+
+        // =========================================================
+        // 14. BAR EL TURISTA ECONOMY, MENU & "MANDA LA VUELTA"
+        // =========================================================
+        const WALLET_KEY = 'bt_bar_wallet';
+        let barWallet = parseFloat(localStorage.getItem(WALLET_KEY));
+        if (isNaN(barWallet) || barWallet < 0) {
+            barWallet = 10.00; // Start with $10.00 pesos so you can order right away
+            localStorage.setItem(WALLET_KEY, barWallet.toFixed(2));
+        }
+
+        const BAR_MENU_ITEMS = [
+            { id: 'cafe', name: 'Café', price: 1.00, icon: '☕', sound: 'cortado', spoken: 'un café' },
+            { id: 'cortado', name: 'Cortado', price: 1.20, icon: '☕', sound: 'cortado', spoken: 'un cortado' },
+            { id: 'capuchino', name: 'Capuchino', price: 1.50, icon: '🥛', sound: 'capuchino', spoken: 'un capuchino' },
+            { id: 'bizcochos', name: 'Bizcochos', price: 1.00, icon: '🥐', sound: 'cup', spoken: 'unos bizcochos' },
+            { id: 'cerveza', name: 'Cerveza', price: 2.00, icon: '🍺', sound: 'bottle', spoken: 'una cerveza' },
+            { id: 'grapa', name: 'Grapa', price: 2.50, icon: '🥃', sound: 'bottle', spoken: 'una grapa' },
+            { id: 'whisky', name: 'Whisky', price: 3.50, icon: '🥃', sound: 'bottle', spoken: 'un whisky' }
+        ];
+
+        function saveBarWallet() {
+            localStorage.setItem(WALLET_KEY, barWallet.toFixed(2));
+            refreshBarMenuBtn();
+        }
+
+        window.addBarPesos = function (amount) {
+            barWallet = Math.max(0, Math.round((barWallet + amount) * 100) / 100);
+            saveBarWallet();
+        };
+
+        const barMenuBtn = document.createElement('button');
+        barMenuBtn.id = 'btn-bar-menu';
+        barMenuBtn.type = 'button';
+        barMenuBtn.className = 'btn-mode';
+        function refreshBarMenuBtn() {
+            barMenuBtn.textContent = `🍺 Pedir ($${barWallet.toFixed(2)})`;
+            barMenuBtn.title = 'Carta de Bar El Turista — Pedir al mozo o mandar la vuelta';
+        }
+        refreshBarMenuBtn();
+
+        const barMenuOverlay = document.createElement('div');
+        barMenuOverlay.id = 'bt-bar-menu-overlay';
+        barMenuOverlay.style.cssText = 'position:fixed;inset:0;z-index:2700;background:rgba(10,5,2,0.82);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;';
+        barMenuOverlay.innerHTML = `
+            <div id="bt-rules-modal" style="width:min(440px,95vw);max-height:86vh;">
+                <div class="bt-rules-head">
+                    <span class="bt-rules-title">🍺 LA CARTA — BAR EL TURISTA</span>
+                    <button type="button" class="bt-close-btn" id="bt-bar-menu-close">✕</button>
+                </div>
+                <div class="bt-rules-body" style="padding:14px 18px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding:7px 10px;background:rgba(201,161,74,0.14);border:1px solid rgba(201,161,74,0.4);border-radius:7px;">
+                        <span style="font-size:13px;color:#e6d3ad;">Tu billetera:</span>
+                        <strong id="bt-wallet-display" style="font-size:16px;color:#7dff9b;">$10.00</strong>
+                    </div>
+                    <div id="bt-bar-menu-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;"></div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px;">
+                        <span style="color:#d7c099;">Total seleccionado:</span>
+                        <strong id="bt-bar-order-total" style="color:#f5d27a;font-size:15px;">$0.00</strong>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="bt-winner-btn" id="bt-bar-order-submit" style="flex:1;padding:9px 12px;font-size:13px;">📣 Pedir al Mozo</button>
+                        <button type="button" class="bt-winner-btn" id="bt-bar-manda-vuelta" style="flex:1;padding:9px 12px;font-size:13px;background:linear-gradient(180deg,#ff9f43 0%,#c96a12 100%);border-color:#ffe0a8;">🍻 ¡Manda la Vuelta!</button>
+                    </div>
+                    <div id="bt-bar-order-msg" style="margin-top:8px;font-size:12px;color:#ff8585;text-align:center;min-height:16px;"></div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(barMenuOverlay);
+
+        function renderBarMenu() {
+            document.getElementById('bt-wallet-display').textContent = `$${barWallet.toFixed(2)}`;
+            document.getElementById('bt-bar-order-msg').textContent = '';
+            const listEl = document.getElementById('bt-bar-menu-list');
+            listEl.innerHTML = BAR_MENU_ITEMS.map(item => `
+                <label style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(201,161,74,0.22);cursor:pointer;">
+                    <span style="display:flex;align-items:center;gap:8px;font-size:13.5px;color:#f5e8ce;">
+                        <input type="checkbox" class="bt-bar-item-cb" data-id="${item.id}" data-price="${item.price}" style="accent-color:#d4af37;width:16px;height:16px;cursor:pointer;">
+                        <span>${item.icon} ${item.name}</span>
+                    </span>
+                    <strong style="color:#f5d27a;font-size:13px;">$${item.price.toFixed(2)}</strong>
+                </label>
+            `).join('');
+
+            const updateTotal = () => {
+                let sum = 0;
+                listEl.querySelectorAll('.bt-bar-item-cb:checked').forEach(cb => {
+                    sum += parseFloat(cb.dataset.price) || 0;
+                });
+                document.getElementById('bt-bar-order-total').textContent = `$${sum.toFixed(2)}`;
+            };
+            listEl.querySelectorAll('.bt-bar-item-cb').forEach(cb => cb.addEventListener('change', updateTotal));
+            updateTotal();
+        }
+
+        function triggerOrderEffects(items) {
+            const hasCapu = items.some(i => i.sound === 'capuchino');
+            const hasCortado = items.some(i => i.sound === 'cortado');
+            const hasBottle = items.some(i => i.sound === 'bottle');
+            const hasCup = items.some(i => i.sound === 'cup');
+
+            if (hasCapu) playCappuccinoSteam(false);
+            else if (hasCortado) playCappuccinoSteam(true);
+            if (hasBottle) setTimeout(() => playBottleClink(), hasCapu || hasCortado ? 600 : 120);
+            if (hasCup) setTimeout(() => playCupSaucer(), 350);
+        }
+
+        function callMozoForOrder(items, isVuelta) {
+            const barman = Math.random() < 0.5 ? 'Toto' : 'Julio';
+            const spokenList = items.map(i => i.spoken);
+            const joined = spokenList.length > 1
+                ? spokenList.slice(0, -1).join(', ') + ' y ' + spokenList[spokenList.length - 1]
+                : spokenList[0];
+
+            const player = STATE.playerName || 'el campeón';
+            const phrase = isVuelta
+                ? `¡${barman}! ¡Manda la vuelta ${player}! ¡Marche ${joined}!`
+                : `¡${barman}! ¡Marche ${joined}!`;
+
+            if (typeof setStatus === 'function') {
+                setStatus(`📣 Mozo: "${phrase}"`);
+            }
+
+            // Temporarily ensure audio ctx is ready even if ambient was off
+            ensureBarAudioCtx();
+            const prevAmb = barAmbientOn;
+            barAmbientOn = true;
+
+            if ('speechSynthesis' in window) {
+                try {
+                    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+                    const u = new SpeechSynthesisUtterance(phrase);
+                    u.lang = selectedVoice ? selectedVoice.lang : 'es-UY';
+                    if (selectedVoice) u.voice = selectedVoice;
+                    u.volume = 0.65;
+                    u.rate = 1.02;
+                    u.pitch = 0.86;
+                    let doneFired = false;
+                    const afterSpeak = () => {
+                        if (doneFired) return;
+                        doneFired = true;
+                        triggerOrderEffects(items);
+                        if (isVuelta) {
+                            setTimeout(() => playBottleClink(), 900);
+                            setTimeout(() => playFaintMixedChatterVoice(), 1200);
+                        }
+                        setTimeout(() => { barAmbientOn = prevAmb; }, 5200);
+                    };
+                    u.onend = afterSpeak;
+                    u.onerror = afterSpeak;
+                    setTimeout(afterSpeak, 3400);
+                    window.speechSynthesis.speak(u);
+                    return;
+                } catch (e) {}
+            }
+            triggerOrderEffects(items);
+            setTimeout(() => { barAmbientOn = prevAmb; }, 5200);
+        }
+
+        function executeMandaLaVuelta() {
+            const count = 3 + Math.floor(Math.random() * 4); // 3 to 6 random items for the bar
+            const picked = [];
+            let total = 0;
+            for (let i = 0; i < count; i++) {
+                const it = BAR_MENU_ITEMS[Math.floor(Math.random() * BAR_MENU_ITEMS.length)];
+                picked.push(it);
+                total += it.price;
+            }
+            total = Math.round(total * 100) / 100;
+
+            if (barWallet < total) {
+                const msgEl = document.getElementById('bt-bar-order-msg');
+                if (msgEl) msgEl.textContent = `No alcanza para la vuelta ($${total.toFixed(2)}). ¡Ganá una partida primero!`;
+                if (typeof setStatus === 'function') setStatus(`💵 Te faltan pesos para mandar la vuelta ($${total.toFixed(2)}).`);
+                return;
+            }
+
+            barWallet = Math.round((barWallet - total) * 100) / 100;
+            saveBarWallet();
+            barMenuOverlay.style.display = 'none';
+            winnerOverlay.style.display = 'none';
+            callMozoForOrder(picked, true);
+        }
+
+        document.getElementById('bt-bar-order-submit').addEventListener('click', () => {
+            const checked = Array.from(document.querySelectorAll('.bt-bar-item-cb:checked'));
+            const msgEl = document.getElementById('bt-bar-order-msg');
+            if (!checked.length) {
+                msgEl.textContent = 'Marcá al menos un producto de la carta.';
+                return;
+            }
+            const items = checked.map(cb => BAR_MENU_ITEMS.find(i => i.id === cb.dataset.id)).filter(Boolean);
+            const total = Math.round(items.reduce((s, i) => s + i.price, 0) * 100) / 100;
+            if (barWallet < total) {
+                msgEl.textContent = `Saldo insuficiente ($${barWallet.toFixed(2)}). Ganá partidas para sumar pesos.`;
+                return;
+            }
+            barWallet = Math.round((barWallet - total) * 100) / 100;
+            saveBarWallet();
+            barMenuOverlay.style.display = 'none';
+            callMozoForOrder(items, false);
+        });
+
+        document.getElementById('bt-bar-manda-vuelta').addEventListener('click', executeMandaLaVuelta);
+        const winVueltaBtn = document.getElementById('bt-winner-vuelta');
+        if (winVueltaBtn) winVueltaBtn.addEventListener('click', executeMandaLaVuelta);
+
+        barMenuOverlay.addEventListener('click', (e) => {
+            if (e.target === barMenuOverlay || e.target.id === 'bt-bar-menu-close') {
+                barMenuOverlay.style.display = 'none';
+            }
+        });
+
+        barMenuBtn.addEventListener('click', () => {
+            renderBarMenu();
+            barMenuOverlay.style.display = 'flex';
+        });
+
+        function startBarAmbientIfEnabled() {
+            if (!barAmbientOn) return;
+            startBarRoomMurmur();
+            if (!barEventTimer) scheduleNextBarEvent(8000); // First gentle bar chatter after 8s
+        }
+
+        const barSoundBtn = document.createElement('button');
+        barSoundBtn.id = 'btn-bar-ambient';
+        barSoundBtn.type = 'button';
+        barSoundBtn.className = 'btn-mode';
+        function refreshBarSoundBtn() {
+            barSoundBtn.textContent = barAmbientOn ? '☕ Bar' : '☕ Off';
+            barSoundBtn.style.opacity = barAmbientOn ? '1' : '0.5';
+            barSoundBtn.title = 'Ambiente de bar (cafetera, botellas, pocillos) Activado / Desactivado';
+        }
+        refreshBarSoundBtn();
+        barSoundBtn.addEventListener('click', () => {
+            barAmbientOn = !barAmbientOn;
+            localStorage.setItem('bt_bar_ambient', barAmbientOn ? '1' : '0');
+            refreshBarSoundBtn();
+            if (barAmbientOn) {
+                startBarAmbientIfEnabled();
+                playBottleClink();
+            } else {
+                stopBarAmbient();
+            }
+        });
+
         if (vcrGroup) {
+            vcrGroup.appendChild(barSoundBtn);
+            vcrGroup.appendChild(barMenuBtn);
             vcrGroup.appendChild(startModeBtn);
             vcrGroup.appendChild(logBtn);
             vcrGroup.appendChild(rulesBtn);
