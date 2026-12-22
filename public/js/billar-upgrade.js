@@ -4451,7 +4451,10 @@
         //      - Lazy-loads hls.js for .m3u8 playback in Chrome/Edge
         //      - Mutually exclusive with Radio Spica (TV ON <-> Spica OFF)
         // =========================================================
-        const TV_M3U_URL = 'https://iptv-org.github.io/iptv/countries/uy.m3u';
+        const TV_M3U_FEEDS = [
+            { code: 'uy', label: '🇺🇾 Uruguay', url: 'https://iptv-org.github.io/iptv/countries/uy.m3u' },
+            { code: 'ar', label: '🇦🇷 Argentina', url: 'https://iptv-org.github.io/iptv/countries/ar.m3u' }
+        ];
         let tvOn = false;
         let tvChannels = [];
         let tvSelectedUrl = localStorage.getItem('bt_tv_channel') || '';
@@ -4616,7 +4619,7 @@
             <div id="bt-tv-cabinet">
                 <div class="bt-tv-screen-bezel" id="bt-tv-screen-btn" title="TV del Bar — Clic para prender / apagar">
                     <video id="bt-tv-video" playsinline autoplay></video>
-                    <div class="bt-tv-screen-off" id="bt-tv-off-label">📺 TV OFF<span style="font-size:8px;font-weight:500;margin-top:2px;opacity:0.75;">Uruguay IPTV</span></div>
+                    <div class="bt-tv-screen-off" id="bt-tv-off-label">📺 TV OFF<span style="font-size:8px;font-weight:500;margin-top:2px;opacity:0.75;">🇺🇾 UY / 🇦🇷 AR TV</span></div>
                     <div class="bt-tv-crt-scan"></div>
                 </div>
                 <div class="bt-tv-controls">
@@ -4626,7 +4629,7 @@
                         <input type="range" id="bt-tv-vol-slider" min="0" max="1" step="0.05" value="${tvVol}">
                     </div>
                 </div>
-                <select id="bt-tv-channel-select" title="Elegir canal de Uruguay (M3U)"></select>
+                <select id="bt-tv-channel-select" title="Elegir canal de Uruguay o Argentina (M3U)"></select>
                 <div id="bt-tv-status-msg">Listo</div>
             </div>
         `;
@@ -4665,49 +4668,65 @@
 
         async function loadUruguayM3uChannels() {
             if (tvChannels.length) return tvChannels;
-            if (tvStatusMsg) tvStatusMsg.textContent = 'Cargando lista UY...';
-            try {
-                const resp = await fetch(TV_M3U_URL, { cache: 'no-store' });
-                if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                const text = await resp.text();
-                const lines = text.split(/\r?\n/);
-                const parsed = [];
-                let pendingName = '';
-                for (const raw of lines) {
-                    const line = raw.trim();
-                    if (!line) continue;
-                    if (line.startsWith('#EXTINF')) {
-                        const commaIdx = line.lastIndexOf(',');
-                        pendingName = commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : 'Canal UY';
-                    } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
-                        // Prefer HTTPS streams on HTTPS pages to avoid mixed-content blocking
-                        if (window.location.protocol === 'https:' && line.startsWith('http://')) {
+            if (tvStatusMsg) tvStatusMsg.textContent = 'Cargando UY + AR...';
+            const allParsed = [];
+            const groupsHtml = [];
+
+            for (const feed of TV_M3U_FEEDS) {
+                try {
+                    const resp = await fetch(feed.url, { cache: 'no-store' });
+                    if (!resp.ok) continue;
+                    const text = await resp.text();
+                    const lines = text.split(/\r?\n/);
+                    const groupItems = [];
+                    let pendingName = '';
+                    for (const raw of lines) {
+                        const line = raw.trim();
+                        if (!line) continue;
+                        if (line.startsWith('#EXTINF')) {
+                            const commaIdx = line.lastIndexOf(',');
+                            pendingName = commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : 'Canal';
+                        } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
+                            // Prefer HTTPS streams on HTTPS pages (GitHub Pages) to avoid mixed-content blocking
+                            if (window.location.protocol === 'https:' && line.startsWith('http://')) {
+                                pendingName = '';
+                                continue;
+                            }
+                            const item = {
+                                name: pendingName || ('Canal ' + (groupItems.length + 1)),
+                                url: line,
+                                country: feed.code
+                            };
+                            groupItems.push(item);
+                            allParsed.push(item);
                             pendingName = '';
-                            continue;
                         }
-                        parsed.push({ name: pendingName || ('Canal ' + (parsed.length + 1)), url: line });
-                        pendingName = '';
                     }
-                }
-                tvChannels = parsed;
-                if (tvChanSel) {
-                    if (tvChannels.length) {
-                        tvChanSel.innerHTML = tvChannels.map(c => `<option value="${c.url.replace(/"/g, '&quot;')}">${c.name}</option>`).join('');
-                        if (tvSelectedUrl && tvChannels.some(c => c.url === tvSelectedUrl)) {
-                            tvChanSel.value = tvSelectedUrl;
-                        } else {
-                            tvSelectedUrl = tvChannels[0].url;
-                            tvChanSel.value = tvSelectedUrl;
-                        }
-                    } else {
-                        tvChanSel.innerHTML = '<option value="">Sin canales HTTPS</option>';
+                    if (groupItems.length) {
+                        const opts = groupItems
+                            .map(c => `<option value="${c.url.replace(/"/g, '&quot;')}">${c.name}</option>`)
+                            .join('');
+                        groupsHtml.push(`<optgroup label="${feed.label} (${groupItems.length})">${opts}</optgroup>`);
                     }
-                }
-                return tvChannels;
-            } catch (e) {
-                if (tvStatusMsg) tvStatusMsg.textContent = 'Error cargando M3U';
-                return [];
+                } catch (e) {}
             }
+
+            tvChannels = allParsed;
+            if (tvChanSel) {
+                if (tvChannels.length) {
+                    tvChanSel.innerHTML = groupsHtml.join('');
+                    if (tvSelectedUrl && tvChannels.some(c => c.url === tvSelectedUrl)) {
+                        tvChanSel.value = tvSelectedUrl;
+                    } else {
+                        tvSelectedUrl = tvChannels[0].url;
+                        tvChanSel.value = tvSelectedUrl;
+                    }
+                } else {
+                    tvChanSel.innerHTML = '<option value="">Sin canales disponibles</option>';
+                }
+            }
+            if (!tvChannels.length && tvStatusMsg) tvStatusMsg.textContent = 'Error cargando M3U';
+            return tvChannels;
         }
 
         function stopTvStream() {
