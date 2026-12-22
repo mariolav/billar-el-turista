@@ -4581,7 +4581,8 @@
                 top: 76px;
                 right: 44px;
                 left: auto;
-                width: 226px;
+                width: 226px !important;
+                max-width: 226px !important;
                 z-index: 952;
                 display: flex !important;
                 flex-direction: column;
@@ -4591,7 +4592,8 @@
                 font-family: Inter, system-ui, sans-serif;
             }
             #bt-tv-wrap.tv-big {
-                width: 356px;
+                width: 356px !important;
+                max-width: 356px !important;
                 z-index: 1200;
             }
             #bt-tv-wrap.tv-big #bt-tv-cabinet {
@@ -4872,8 +4874,9 @@
 
         function renderTvChannelDropdown() {
             if (!tvChanSel) return;
+            const sortByName = (a, b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' });
             const parts = [];
-            const visibleFavs = tvFavorites.filter(f => !tvBlockedUrls.has(f.url));
+            const visibleFavs = tvFavorites.filter(f => !tvBlockedUrls.has(f.url)).sort(sortByName);
             if (visibleFavs.length) {
                 const favOpts = visibleFavs
                     .map(f => `<option value="${f.url.replace(/"/g, '&quot;')}">⭐ ${f.name}</option>`)
@@ -4883,7 +4886,9 @@
             const favUrlSet = new Set(visibleFavs.map(f => f.url));
             const visibleAllUrls = [...visibleFavs.map(f => f.url)];
             for (const g of tvGroupedByFeed) {
-                const visibleItems = g.items.filter(c => !tvBlockedUrls.has(c.url) && !favUrlSet.has(c.url));
+                const visibleItems = g.items
+                    .filter(c => !tvBlockedUrls.has(c.url) && !favUrlSet.has(c.url))
+                    .sort(sortByName);
                 if (!visibleItems.length) continue;
                 visibleItems.forEach(c => visibleAllUrls.push(c.url));
                 const opts = visibleItems
