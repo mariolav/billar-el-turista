@@ -78,7 +78,18 @@ const TABLE = {
 };
 TABLE.PLAY_W = TABLE.WIDTH - TABLE.RAIL * 2;
 TABLE.PLAY_H = TABLE.HEIGHT - TABLE.RAIL * 2;
+TABLE.CUSHION = 9;
 TABLE.POCKET_RADIUS = 13;
+
+function getPlayBounds(r = 0) {
+    const inset = TABLE.RAIL + TABLE.CUSHION + r;
+    return {
+        left: TABLE.OFFSET_X + inset,
+        right: TABLE.OFFSET_X + TABLE.WIDTH - inset,
+        top: TABLE.OFFSET_Y + inset,
+        bottom: TABLE.OFFSET_Y + TABLE.HEIGHT - inset
+    };
+}
 
 function getPoolPockets() {
     const left = TABLE.OFFSET_X + TABLE.RAIL;

@@ -113,11 +113,7 @@ function castLaserRay(ox, oy, dx, dy, cueBall, maxDist) {
     let hitSide = '';
     let hitBall = null;
 
-    const cushionInset = (STATE.gameMode === 'pool') ? 9 : 0;
-    const left = TABLE.OFFSET_X + TABLE.RAIL + cushionInset + cueBall.r;
-    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cushionInset - cueBall.r;
-    const top = TABLE.OFFSET_Y + TABLE.RAIL + cushionInset + cueBall.r;
-    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cushionInset - cueBall.r;
+    const { left, right, top, bottom } = getPlayBounds(cueBall.r);
 
     if (dx > 0.0001) {
         const t = (right - ox) / dx;
@@ -175,10 +171,10 @@ function simulateChambonTrajectory(cueBall, angle, sx, sy, steps = 160, override
         path: [{ x: b.x, y: b.y }]
     }));
 
-    const leftBase = TABLE.OFFSET_X + TABLE.RAIL;
-    const rightBase = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL;
-    const topBase = TABLE.OFFSET_Y + TABLE.RAIL;
-    const bottomBase = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL;
+    const leftBase = TABLE.OFFSET_X + TABLE.RAIL + (TABLE.CUSHION || 0);
+    const rightBase = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - (TABLE.CUSHION || 0);
+    const topBase = TABLE.OFFSET_Y + TABLE.RAIL + (TABLE.CUSHION || 0);
+    const bottomBase = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - (TABLE.CUSHION || 0);
 
     for (let step = 0; step < steps; step++) {
         let anyMoving = false;
@@ -350,10 +346,10 @@ function evaluateAIShot(cueBall, angle, force, sx = 0, sy = 0, maxFrames = 190) 
     let cueHitPinFoul = false;
     let pinsFallen = [];
 
-    const leftBase = TABLE.OFFSET_X + TABLE.RAIL;
-    const rightBase = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL;
-    const topBase = TABLE.OFFSET_Y + TABLE.RAIL;
-    const bottomBase = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL;
+    const leftBase = TABLE.OFFSET_X + TABLE.RAIL + (TABLE.CUSHION || 0);
+    const rightBase = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - (TABLE.CUSHION || 0);
+    const topBase = TABLE.OFFSET_Y + TABLE.RAIL + (TABLE.CUSHION || 0);
+    const bottomBase = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - (TABLE.CUSHION || 0);
 
     const SUBSTEPS = 4;
     const dt = 1 / SUBSTEPS;
@@ -519,10 +515,10 @@ function simulateTrickTelestrator(cueBall, angle, force, sx, sy, curve = 0, maxF
         markers.push({ x, y, kind, label, num: markers.length + 1 });
     };
 
-    const leftBase = TABLE.OFFSET_X + TABLE.RAIL;
-    const rightBase = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL;
-    const topBase = TABLE.OFFSET_Y + TABLE.RAIL;
-    const bottomBase = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL;
+    const leftBase = TABLE.OFFSET_X + TABLE.RAIL + (TABLE.CUSHION || 0);
+    const rightBase = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - (TABLE.CUSHION || 0);
+    const topBase = TABLE.OFFSET_Y + TABLE.RAIL + (TABLE.CUSHION || 0);
+    const bottomBase = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - (TABLE.CUSHION || 0);
 
     const SUBSTEPS = 4;
     const dt = 1 / SUBSTEPS;

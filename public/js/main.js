@@ -797,11 +797,7 @@ let lastMouseY = null;
 STATE.draggingBall = null;
 
 function clampBallToFelt(ball, x, y) {
-    const cushionInset = (STATE.gameMode === 'pool') ? 9 : 0;
-    const left = TABLE.OFFSET_X + TABLE.RAIL + cushionInset + ball.r;
-    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cushionInset - ball.r;
-    const top = TABLE.OFFSET_Y + TABLE.RAIL + cushionInset + ball.r;
-    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cushionInset - ball.r;
+    const { left, right, top, bottom } = getPlayBounds(ball.r);
     let nx = Math.max(left, Math.min(right, x));
     let ny = Math.max(top, Math.min(bottom, y));
     // Prevent overlapping other balls
@@ -1268,10 +1264,7 @@ function drawMasseArcPreview(cue, nx, ny) {
     const masseAy = py * sideMag - ny * backMag;
     let masseEnergy = previewForce * (0.55 + 0.65 * elevF);
 
-    const left = TABLE.OFFSET_X + TABLE.RAIL + cue.r;
-    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cue.r;
-    const top = TABLE.OFFSET_Y + TABLE.RAIL + cue.r;
-    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cue.r;
+    const { left, right, top, bottom } = getPlayBounds(cue.r);
 
     const SUBSTEPS = 4;
     const fric = Math.pow(0.988, 1 / SUBSTEPS);
@@ -1452,10 +1445,7 @@ function drawLaserAim(cue, nx, ny) {
         }
         ctx.setLineDash([]);
 	} else if (seg1.hitType === 'wall') {
-        const left = TABLE.OFFSET_X + TABLE.RAIL + cue.r;
-        const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cue.r;
-        const top = TABLE.OFFSET_Y + TABLE.RAIL + cue.r;
-        const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cue.r;
+        const { left, right, top, bottom } = getPlayBounds(cue.r);
 
         const hitL = seg1.hitSide === 'L' || seg1.hitSide === 'left' || Math.abs(seg1.x - left) < 2;
         const hitR = seg1.hitSide === 'R' || seg1.hitSide === 'right' || Math.abs(seg1.x - right) < 2;
@@ -1520,19 +1510,17 @@ function ensureBackgroundCache() {
     bctx.fillStyle = '#3a1a09';
     bctx.fillRect(TABLE.OFFSET_X + 6, TABLE.OFFSET_Y + 6, TABLE.WIDTH - 12, TABLE.HEIGHT - 12);
 
-    // Cushion & uniform deep-green felt
-    bctx.fillStyle = '#113321';
+    // Rich tournament-green felt with subtle overhead lamp glow (shared across ALL table modes)
+    const _midX = TABLE.OFFSET_X + TABLE.WIDTH / 2;
+    const _midY = TABLE.OFFSET_Y + TABLE.HEIGHT / 2;
+    bctx.fillStyle = '#0e361c';
     bctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL - 3, TABLE.OFFSET_Y + TABLE.RAIL - 3, TABLE.PLAY_W + 6, TABLE.PLAY_H + 6);
-    bctx.fillStyle = '#114f31';
+    const sharedFeltGrad = bctx.createRadialGradient(_midX, _midY, 40, _midX, _midY, TABLE.PLAY_W * 0.62);
+    sharedFeltGrad.addColorStop(0, '#1f7a3f');
+    sharedFeltGrad.addColorStop(0.7, '#155e2e');
+    sharedFeltGrad.addColorStop(1, '#0e4420');
+    bctx.fillStyle = sharedFeltGrad;
     bctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, TABLE.PLAY_W, TABLE.PLAY_H);
-    bctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    bctx.lineWidth = 3;
-    bctx.strokeRect(TABLE.OFFSET_X + TABLE.RAIL + 1.5, TABLE.OFFSET_Y + TABLE.RAIL + 1.5, TABLE.PLAY_W - 3, TABLE.PLAY_H - 3);
-
-    // 3D beveled top/left cushion lip
-    bctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    bctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, TABLE.PLAY_W, 7);
-    bctx.fillRect(TABLE.OFFSET_X + TABLE.RAIL, TABLE.OFFSET_Y + TABLE.RAIL, 7, TABLE.PLAY_H);
 
     // Diamonds
     bctx.fillStyle = '#eadebd';
@@ -1688,6 +1676,31 @@ function ensureBackgroundCache() {
             [playX + playW - cushThick, playY + cGap + 8]
         ], '#1b7a3b');
     } else {
+        // Same 9px beveled green cushion rails as Pool, continuous with mitered corners (no holes)
+        const playX = TABLE.OFFSET_X + TABLE.RAIL;
+        const playY = TABLE.OFFSET_Y + TABLE.RAIL;
+        const playW = TABLE.PLAY_W;
+        const playH = TABLE.PLAY_H;
+        const cT = TABLE.CUSHION || 9;
+
+        const drawBand = (pts, shadeColor) => {
+            bctx.beginPath();
+            bctx.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) bctx.lineTo(pts[i][0], pts[i][1]);
+            bctx.closePath();
+            bctx.fillStyle = shadeColor;
+            bctx.fill();
+            bctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            bctx.lineWidth = 1;
+            bctx.stroke();
+        };
+
+        // Top, Bottom, Left, Right beveled cushions
+        drawBand([[playX - 3, playY - 3], [playX + playW + 3, playY - 3], [playX + playW - cT, playY + cT], [playX + cT, playY + cT]], '#176b33');
+        drawBand([[playX - 3, playY + playH + 3], [playX + playW + 3, playY + playH + 3], [playX + playW - cT, playY + playH - cT], [playX + cT, playY + playH - cT]], '#1b7a3b');
+        drawBand([[playX - 3, playY - 3], [playX - 3, playY + playH + 3], [playX + cT, playY + playH - cT], [playX + cT, playY + cT]], '#166630');
+        drawBand([[playX + playW + 3, playY - 3], [playX + playW + 3, playY + playH + 3], [playX + playW - cT, playY + playH - cT], [playX + playW - cT, playY + cT]], '#1b7a3b');
+
         // Permanent 5-pin cross spots
         bctx.fillStyle = 'rgba(235, 218, 170, 0.45)';
         const d = 24;
@@ -1897,6 +1910,24 @@ function draw() {
             ctx.setLineDash([4, 3]);
             ctx.stroke();
             ctx.setLineDash([]);
+        }
+        if (STATE.poolGameOver) {
+            const wName = STATE.poolWinner === 'player' ? STATE.playerName : STATE.aiName;
+            const bw = 420;
+            const bh = 62;
+            const bx = TABLE.OFFSET_X + (TABLE.WIDTH - bw) / 2;
+            const by = TABLE.OFFSET_Y + (TABLE.HEIGHT - bh) / 2;
+            ctx.fillStyle = 'rgba(18, 9, 4, 0.90)';
+            ctx.fillRect(bx, by, bw, bh);
+            ctx.strokeStyle = '#f5d27a';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(bx, by, bw, bh);
+            ctx.fillStyle = '#f5d27a';
+            ctx.font = 'bold 16px Inter, sans-serif';
+            ctx.fillText(`🎱🏆 ¡GANÓ ${wName.toUpperCase()}!`, bx + bw / 2, by + 26);
+            ctx.fillStyle = '#d8f5e5';
+            ctx.font = '12px Inter, sans-serif';
+            ctx.fillText('Partida terminada (Bola 8) — Presioná "Reiniciar" para jugar otra', bx + bw / 2, by + 47);
         }
         ctx.restore();
     }
