@@ -81,6 +81,10 @@ TABLE.PLAY_H = TABLE.HEIGHT - TABLE.RAIL * 2;
 TABLE.CUSHION = 9;
 TABLE.POCKET_RADIUS = 13;
 
+function isPoolMode() {
+    return STATE.gameMode === 'pool' || STATE.gameMode === 'pool9';
+}
+
 function getPlayBounds(r = 0) {
     const inset = TABLE.RAIL + TABLE.CUSHION + r;
     return {
@@ -148,6 +152,7 @@ const STATE = {
     balls: [],
     pins: [],
     firstBallHit: null,
+    firstBallHitNum: null,
     cueHitPinFoul: false,
     pinsFallenThisTurn: [],
     lastShotDebug: null,

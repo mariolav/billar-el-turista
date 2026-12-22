@@ -97,10 +97,10 @@
 
         // 1. SIZE INTERNAL FLOOR TO MATCH WIDESCREEN ASPECT RATIO
         const { availW, availH } = getAvailableArea();
-        const FLOOR_MARGIN_Y = 155;
+        const FLOOR_MARGIN_Y = 140;
         const targetH = TABLE.HEIGHT + FLOOR_MARGIN_Y * 2;
         const idealW = Math.round(targetH * (availW / availH));
-        const FLOOR_MARGIN_X = Math.max(180, Math.round((idealW - TABLE.WIDTH) / 2));
+        const FLOOR_MARGIN_X = Math.max(85, Math.round(((idealW - TABLE.WIDTH) / 2) * 0.55));
 
         const oldOffsetX = TABLE.OFFSET_X;
         const oldOffsetY = TABLE.OFFSET_Y;
@@ -1563,7 +1563,7 @@
                 arrimeActive = false;
                 STATE.arrimeActive = false;
                 if (typeof arrimeOverlay !== 'undefined') arrimeOverlay.style.display = 'none';
-            } else if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt.includes('pool') || txt === 'clases') {
+            } else if (txt.includes('reiniciar') || txt === 'carambola' || txt === 'casín' || txt === 'casin' || txt.includes('pool') || txt.includes('bola 8') || txt.includes('bola 9') || txt === 'clases') {
                 STATE.waitingModeSelect = false;
                 forceUnlockCueState();
                 setTimeout(forceUnlockCueState, 80);
@@ -1877,6 +1877,7 @@
                     STATE.gameMode === 'carambola' ||
                     STATE.gameMode === 'casin' ||
                     STATE.gameMode === 'pool' ||
+                    STATE.gameMode === 'pool9' ||
                     STATE.gameMode === 'clases' ||
                     (STATE.gameMode === 'trucos' && STATE.trickTryMode)
                 ) &&
@@ -2117,6 +2118,28 @@
                         <li><strong>Winning:</strong> Clear all 7 of your balls, then pocket the <strong>8-Ball</strong> to win. <em>(Pocketing the 8-Ball early or scratching on it loses immediately.)</em></li>
                     </ul>
                 `
+            },
+            pool9: {
+                es: `
+                    <h3>🎱 Pool (Bola 9) — Reglas Simples</h3>
+                    <ul>
+                        <li><strong>Objetivo:</strong> Se juega con 9 bolas numeradas del <strong>1 al 9</strong> (formadas en rombo, con la 1 adelante y la 9 en el centro) y la bola blanca.</li>
+                        <li><strong>Regla de oro (orden numérico):</strong> En cada tiro, la bola blanca <strong>debe tocar primero la bola de menor número</strong> que quede en la mesa (ej: primero la #1, luego la #2, etc.).</li>
+                        <li><strong>Turnos:</strong> Si tocás primero la bola más baja y embocás <strong>cualquier</strong> bola (incluso por combinación o carambola), <strong>seguís tirando</strong>.</li>
+                        <li><strong>Cómo ganar:</strong> Gana el jugador que emboque legalmente la <strong>Bola 9</strong> (ya sea al final o en combinación después de tocar primero la bola más baja).</li>
+                        <li><strong>Faltas (Bola en Mano):</strong> Si embocás la blanca (<em>scratch</em>), no tocás ninguna bola, o tocás una bola equivocada primero, el rival tiene <strong>Bola en Mano</strong>. Si la Bola 9 cae en una falta, se repone en el punto de pie.</li>
+                    </ul>
+                `,
+                en: `
+                    <h3>🎱 9-Ball Pool — Simple Rules</h3>
+                    <ul>
+                        <li><strong>Objective:</strong> Played with 9 object balls numbered <strong>1 through 9</strong> (racked in a diamond with the 1-ball in front and the 9-ball in the center) plus the white cue ball.</li>
+                        <li><strong>Golden Rule (Lowest Ball First):</strong> On every shot, the cue ball <strong>must strike the lowest-numbered ball</strong> on the table first.</li>
+                        <li><strong>Turns:</strong> As long as you hit the lowest ball first and legally pocket <strong>any</strong> object ball (including combinations/caroms), you <strong>keep shooting</strong>.</li>
+                        <li><strong>Winning:</strong> The first player to legally pocket the <strong>9-Ball</strong> wins immediately—even via an early combination shot!</li>
+                        <li><strong>Fouls (Ball in Hand):</strong> Scratching, missing all balls, or hitting the wrong ball first gives your opponent <strong>Ball in Hand</strong>. If the 9-Ball is pocketed on a foul, it is re-spotted on the foot spot.</li>
+                    </ul>
+                `
             }
         };
 
@@ -2130,7 +2153,8 @@
                         <div class="bt-pill-group">
                             <button type="button" class="bt-pill active" data-game="carambola">Carambola</button>
                             <button type="button" class="bt-pill" data-game="casin">Casín</button>
-                            <button type="button" class="bt-pill" data-game="pool">Pool</button>
+                            <button type="button" class="bt-pill" data-game="pool">Bola 8</button>
+                            <button type="button" class="bt-pill" data-game="pool9">Bola 9</button>
                         </div>
                         <div class="bt-pill-group">
                             <button type="button" class="bt-pill active" data-lang="es">ES</button>
@@ -2189,7 +2213,7 @@
         rulesBtn.textContent = '📖 Reglas';
         rulesBtn.title = 'Reglas simples (Español / English)';
         rulesBtn.addEventListener('click', () => {
-            rulesGame = (STATE.gameMode === 'pool') ? 'pool' : ((STATE.gameMode === 'casin') ? 'casin' : 'carambola');
+            rulesGame = (STATE.gameMode === 'pool9') ? 'pool9' : ((STATE.gameMode === 'pool') ? 'pool' : ((STATE.gameMode === 'casin') ? 'casin' : 'carambola'));
             renderRules();
             overlay.style.display = 'flex';
         });
@@ -3588,7 +3612,7 @@
 
         function refreshStakesUI() {
             window.BT_STAKES_MODE = stakesMode;
-            const isMatchMode = STATE.gameMode === 'carambola' || STATE.gameMode === 'casin' || STATE.gameMode === 'pool';
+            const isMatchMode = STATE.gameMode === 'carambola' || STATE.gameMode === 'casin' || STATE.gameMode === 'pool' || STATE.gameMode === 'pool9';
             stakesSign.style.display = isMatchMode ? 'block' : 'none';
             const uSkill = getCurrentPlayerSkill();
 
@@ -4452,9 +4476,19 @@
         //      - Mutually exclusive with Radio Spica (TV ON <-> Spica OFF)
         // =========================================================
         const TV_M3U_FEEDS = [
-            { code: 'uy', label: '🇺🇾 Uruguay', url: 'https://iptv-org.github.io/iptv/countries/uy.m3u' },
-            { code: 'ar', label: '🇦🇷 Argentina', url: 'https://iptv-org.github.io/iptv/countries/ar.m3u' }
+            { code: 'uy',     label: '🇺🇾 Uruguay',   url: 'https://iptv-org.github.io/iptv/countries/uy.m3u' },
+            { code: 'ar',     label: '🇦🇷 Argentina', url: 'https://iptv-org.github.io/iptv/countries/ar.m3u' },
+            { code: 'sports', label: '⚽ Deportes',   url: 'https://iptv-org.github.io/iptv/categories/sports.m3u' }
         ];
+        const TV_FAVS_KEY = 'bt_tv_favorites';
+        let tvFavorites = [];
+        try {
+            const savedFavs = JSON.parse(localStorage.getItem(TV_FAVS_KEY) || '[]');
+            if (Array.isArray(savedFavs)) tvFavorites = savedFavs;
+        } catch (e) { tvFavorites = []; }
+        function saveTvFavorites() {
+            try { localStorage.setItem(TV_FAVS_KEY, JSON.stringify(tvFavorites)); } catch (e) {}
+        }
         let tvOn = false;
         let tvChannels = [];
         let tvSelectedUrl = localStorage.getItem('bt_tv_channel') || '';
@@ -4469,7 +4503,7 @@
                 top: 76px;
                 right: 14px !important;
                 left: auto !important;
-                width: 178px !important;
+                width: 226px !important;
                 z-index: 952;
                 display: flex !important;
                 flex-direction: column;
@@ -4482,7 +4516,7 @@
                 width: 72px;
                 height: 14px;
                 position: relative;
-                margin-right: 48px;
+                margin-right: 72px;
                 margin-bottom: -3px;
                 pointer-events: none;
             }
@@ -4497,7 +4531,7 @@
             .bt-tv-ant.left { left: 28px; transform: rotate(-32deg); transform-origin: bottom center; }
             .bt-tv-ant.right { right: 28px; transform: rotate(32deg); transform-origin: bottom center; }
             #bt-tv-cabinet {
-                width: 174px;
+                width: 222px;
                 box-sizing: border-box;
                 padding: 7px 7px 6px 7px;
                 border-radius: 10px;
@@ -4511,7 +4545,7 @@
             .bt-tv-screen-bezel {
                 position: relative;
                 width: 100%;
-                height: 98px;
+                height: 126px;
                 border-radius: 10px / 12px;
                 background: #0c0e0d;
                 border: 2px solid #1e1610;
@@ -4575,6 +4609,23 @@
                 border-color: #7dff9b;
                 background: #143622;
             }
+            #bt-tv-fav-btn {
+                display: none;
+                padding: 2px 6px;
+                font-size: 11px;
+                line-height: 1;
+                border-radius: 4px;
+                border: 1px solid rgba(201, 161, 74, 0.55);
+                background: #2b170b;
+                color: #c8b596;
+                cursor: pointer;
+            }
+            #bt-tv-wrap.tv-on #bt-tv-fav-btn { display: inline-block; }
+            #bt-tv-fav-btn.is-fav {
+                color: #ffd700;
+                border-color: #ffd700;
+                background: #47300c;
+            }
             #bt-tv-vol-slider {
                 width: 62px !important;
                 height: 8px;
@@ -4623,7 +4674,10 @@
                     <div class="bt-tv-crt-scan"></div>
                 </div>
                 <div class="bt-tv-controls">
-                    <button type="button" id="bt-tv-power-btn">📺 TV OFF</button>
+                    <div style="display:flex;align-items:center;gap:4px;">
+                        <button type="button" id="bt-tv-power-btn">📺 TV OFF</button>
+                        <button type="button" id="bt-tv-fav-btn" title="Agregar o quitar de Favoritos">☆</button>
+                    </div>
                     <div style="display:flex;align-items:center;gap:3px;">
                         <span style="font-size:8px;color:#f5d27a;">🔊</span>
                         <input type="range" id="bt-tv-vol-slider" min="0" max="1" step="0.05" value="${tvVol}">
@@ -4640,8 +4694,49 @@
         const tvPowerBtn = document.getElementById('bt-tv-power-btn');
         const tvScreenBtn = document.getElementById('bt-tv-screen-btn');
         const tvVolSlider = document.getElementById('bt-tv-vol-slider');
+        const tvFavBtn = document.getElementById('bt-tv-fav-btn');
         const tvChanSel = document.getElementById('bt-tv-channel-select');
         const tvStatusMsg = document.getElementById('bt-tv-status-msg');
+        let tvGroupedByFeed = [];
+
+        function refreshTvFavBtn() {
+            if (!tvFavBtn) return;
+            const isFav = !!tvSelectedUrl && tvFavorites.some(f => f.url === tvSelectedUrl);
+            tvFavBtn.textContent = isFav ? '⭐' : '☆';
+            tvFavBtn.classList.toggle('is-fav', isFav);
+            tvFavBtn.title = isFav ? 'Quitar canal de Favoritos' : 'Guardar canal en Favoritos';
+        }
+
+        function renderTvChannelDropdown() {
+            if (!tvChanSel) return;
+            const parts = [];
+            if (tvFavorites.length) {
+                const favOpts = tvFavorites
+                    .map(f => `<option value="${f.url.replace(/"/g, '&quot;')}">⭐ ${f.name}</option>`)
+                    .join('');
+                parts.push(`<optgroup label="⭐ Favoritos (${tvFavorites.length})">${favOpts}</optgroup>`);
+            }
+            for (const g of tvGroupedByFeed) {
+                if (!g.items.length) continue;
+                const opts = g.items
+                    .map(c => `<option value="${c.url.replace(/"/g, '&quot;')}">${c.name}</option>`)
+                    .join('');
+                parts.push(`<optgroup label="${g.label} (${g.items.length})">${opts}</optgroup>`);
+            }
+            if (parts.length) {
+                tvChanSel.innerHTML = parts.join('');
+                const allUrls = [...tvFavorites.map(f => f.url), ...tvChannels.map(c => c.url)];
+                if (tvSelectedUrl && allUrls.includes(tvSelectedUrl)) {
+                    tvChanSel.value = tvSelectedUrl;
+                } else {
+                    tvSelectedUrl = allUrls[0] || '';
+                    tvChanSel.value = tvSelectedUrl;
+                }
+            } else {
+                tvChanSel.innerHTML = '<option value="">Sin canales disponibles</option>';
+            }
+            refreshTvFavBtn();
+        }
 
         function positionVintageTv() {
             const header = document.querySelector('header');
@@ -4668,9 +4763,9 @@
 
         async function loadUruguayM3uChannels() {
             if (tvChannels.length) return tvChannels;
-            if (tvStatusMsg) tvStatusMsg.textContent = 'Cargando UY + AR...';
+            if (tvStatusMsg) tvStatusMsg.textContent = 'Cargando UY + AR + Deportes...';
             const allParsed = [];
-            const groupsHtml = [];
+            tvGroupedByFeed = [];
 
             for (const feed of TV_M3U_FEEDS) {
                 try {
@@ -4687,7 +4782,6 @@
                             const commaIdx = line.lastIndexOf(',');
                             pendingName = commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : 'Canal';
                         } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
-                            // Prefer HTTPS streams on HTTPS pages (GitHub Pages) to avoid mixed-content blocking
                             if (window.location.protocol === 'https:' && line.startsWith('http://')) {
                                 pendingName = '';
                                 continue;
@@ -4703,28 +4797,13 @@
                         }
                     }
                     if (groupItems.length) {
-                        const opts = groupItems
-                            .map(c => `<option value="${c.url.replace(/"/g, '&quot;')}">${c.name}</option>`)
-                            .join('');
-                        groupsHtml.push(`<optgroup label="${feed.label} (${groupItems.length})">${opts}</optgroup>`);
+                        tvGroupedByFeed.push({ label: feed.label, items: groupItems });
                     }
                 } catch (e) {}
             }
 
             tvChannels = allParsed;
-            if (tvChanSel) {
-                if (tvChannels.length) {
-                    tvChanSel.innerHTML = groupsHtml.join('');
-                    if (tvSelectedUrl && tvChannels.some(c => c.url === tvSelectedUrl)) {
-                        tvChanSel.value = tvSelectedUrl;
-                    } else {
-                        tvSelectedUrl = tvChannels[0].url;
-                        tvChanSel.value = tvSelectedUrl;
-                    }
-                } else {
-                    tvChanSel.innerHTML = '<option value="">Sin canales disponibles</option>';
-                }
-            }
+            renderTvChannelDropdown();
             if (!tvChannels.length && tvStatusMsg) tvStatusMsg.textContent = 'Error cargando M3U';
             return tvChannels;
         }
@@ -4824,12 +4903,30 @@
             });
         }
 
+        if (tvFavBtn) {
+            tvFavBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!tvSelectedUrl) return;
+                const existingIdx = tvFavorites.findIndex(f => f.url === tvSelectedUrl);
+                if (existingIdx >= 0) {
+                    tvFavorites.splice(existingIdx, 1);
+                } else {
+                    const ch = tvChannels.find(c => c.url === tvSelectedUrl);
+                    const name = ch ? ch.name : 'Canal Favorito';
+                    tvFavorites.unshift({ name, url: tvSelectedUrl });
+                }
+                saveTvFavorites();
+                renderTvChannelDropdown();
+            });
+        }
+
         if (tvChanSel) {
             tvChanSel.addEventListener('click', (e) => e.stopPropagation());
             tvChanSel.addEventListener('change', (e) => {
                 e.stopPropagation();
                 tvSelectedUrl = tvChanSel.value;
                 localStorage.setItem('bt_tv_channel', tvSelectedUrl);
+                refreshTvFavBtn();
                 if (tvOn) playTvChannel(tvSelectedUrl);
             });
         }

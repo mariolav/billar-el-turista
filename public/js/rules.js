@@ -17,7 +17,7 @@ function getAIBallType() {
 
 function getActiveCueBall() {
     if (!STATE.balls || STATE.balls.length === 0) return null;
-    if (STATE.gameMode === 'pool') {
+    if (isPoolMode()) {
         return STATE.balls.find(b => b.type === 'cue') || STATE.balls[0];
     }
 
@@ -245,6 +245,92 @@ function finishTurn() {
         }
 
         STATE.poolPocketedThisTurn = [];
+    } else if (STATE.gameMode === 'pool9') {
+        // --- 9-BALL POOL (BOLA 9) SCORING & RULES ---
+        const pocketed = Array.isArray(STATE.poolPocketedThisTurn) ? STATE.poolPocketedThisTurn : [];
+        const scratched = pocketed.some(p => p.isCue);
+        const objPocketed = pocketed.filter(p => !p.isCue);
+        const ninePocketed = objPocketed.some(p => p.num === 9);
+
+        // Lowest numbered ball that was on the table BEFORE this shot
+        const allNumsBefore = [
+            ...STATE.balls.filter(b => b.poolNum > 0).map(b => b.poolNum),
+            ...objPocketed.map(p => p.num).filter(n => n > 0)
+        ];
+        const lowestBefore = allNumsBefore.length ? Math.min(...allNumsBefore) : 9;
+
+        const respawnBallAt = (targetX, targetY, type, poolNum) => {
+            const pr = Math.max(10.5, TABLE.BALL_RADIUS - 0.5);
+            let cx = targetX;
+            let cy = targetY;
+            for (let tries = 0; tries < 25; tries++) {
+                const overlap = STATE.balls.some(b => Math.hypot(b.x - cx, b.y - cy) < b.r + pr + 3);
+                if (!overlap) break;
+                cy += (tries % 2 === 0 ? 1 : -1) * 18;
+            }
+            const nb = new Ball(cx, cy, pr, 'white', type, false, poolNum);
+            if (type === 'cue') STATE.balls.unshift(nb);
+            else STATE.balls.push(nb);
+        };
+
+        const playX = TABLE.OFFSET_X + TABLE.RAIL;
+        const midY = TABLE.OFFSET_Y + TABLE.HEIGHT / 2;
+
+        // Check fouls: scratch, missed all balls, or failed to hit lowest-numbered ball first
+        let foul = false;
+        let foulReason = '';
+        if (scratched) {
+            foul = true;
+            foulReason = 'Bola blanca al hoyo (Scratch)';
+            respawnBallAt(playX + TABLE.PLAY_W * 0.25, midY, 'cue', 0);
+        } else if (!STATE.firstBallHit) {
+            foul = true;
+            foulReason = 'No tocó ninguna bola';
+        } else if (STATE.firstBallHitNum !== lowestBefore) {
+            foul = true;
+            foulReason = `Debía tocar primero la Bola #${lowestBefore}`;
+        }
+
+        // If 9-Ball was pocketed
+        if (ninePocketed) {
+            if (!foul) {
+                STATE.poolGameOver = true;
+                STATE.poolWinner = shooter;
+                STATE.scores[shooter] = 9;
+                playPoolSound('applause', 1.0);
+                setStatus(`🎱🏆 ¡${shooterName} embocó la BOLA 9 legalmente y GANÓ! (Presioná Reiniciar)`);
+                STATE.poolPocketedThisTurn = [];
+                updateUI();
+                return;
+            } else {
+                // On a foul, the 9-Ball is re-spotted on the foot spot
+                respawnBallAt(playX + TABLE.PLAY_W * 0.72, midY, 'nine', 9);
+                foulReason += ' — Bola 9 repuesta';
+            }
+        }
+
+        if (!foul && objPocketed.length > 0) {
+            STATE.scores[shooter] = (STATE.scores[shooter] || 0) + objPocketed.length;
+        }
+
+        const nextNums = STATE.balls.filter(b => b.poolNum > 0).map(b => b.poolNum);
+        const nextLowest = nextNums.length ? Math.min(...nextNums) : 9;
+
+        if (foul) {
+            keepTurn = false;
+            STATE.poolBallInHand = true;
+            setStatus(`⚠️ Falta de ${shooterName} (${foulReason}). ¡Bola en mano para ${oppName} (objetivo #${nextLowest})!`);
+        } else if (objPocketed.length > 0) {
+            keepTurn = true;
+            STATE.poolBallInHand = false;
+            setStatus(`🎱 ¡Buena ${shooterName}! Sigue tirando (objetivo: Bola #${nextLowest}).`);
+        } else {
+            keepTurn = false;
+            STATE.poolBallInHand = false;
+            setStatus(`${shooterName} no embocó. Turno de ${oppName} (objetivo: Bola #${nextLowest}).`);
+        }
+
+        STATE.poolPocketedThisTurn = [];
     } else if (STATE.gameMode === 'carambola') {
         // --- CARAMBOLA SCORING BLOCK ---
         const hitCount = cue ? cue.hasCollidedThisTurn.size : 0;
@@ -426,16 +512,24 @@ function findBestAIShot(cue, skill) {
     const candidates = [];
     const otherBalls = STATE.balls.filter(b => b !== cue);
 
-    if (STATE.gameMode === 'pool') {
+    if (isPoolMode()) {
         const pockets = typeof getPoolPockets === 'function' ? getPoolPockets() : [];
-        const aiGroup = STATE.poolGroups && STATE.poolGroups.ai;
         let targets = [];
-        if (aiGroup) {
-            const tType = aiGroup === 'solids' ? 'solid' : 'stripe';
-            targets = otherBalls.filter(b => b.type === tType);
-            if (targets.length === 0) targets = otherBalls.filter(b => b.type === 'eight');
+        if (STATE.gameMode === 'pool9') {
+            const numbered = otherBalls.filter(b => b.poolNum > 0);
+            if (numbered.length) {
+                const minNum = Math.min(...numbered.map(b => b.poolNum));
+                targets = numbered.filter(b => b.poolNum === minNum);
+            }
         } else {
-            targets = otherBalls.filter(b => b.type === 'solid' || b.type === 'stripe');
+            const aiGroup = STATE.poolGroups && STATE.poolGroups.ai;
+            if (aiGroup) {
+                const tType = aiGroup === 'solids' ? 'solid' : 'stripe';
+                targets = otherBalls.filter(b => b.type === tType);
+                if (targets.length === 0) targets = otherBalls.filter(b => b.type === 'eight');
+            } else {
+                targets = otherBalls.filter(b => b.type === 'solid' || b.type === 'stripe');
+            }
         }
         if (targets.length === 0) targets = otherBalls;
 
@@ -564,7 +658,7 @@ function findBestAIShot(cue, skill) {
 
 function triggerAITurn() {
     if (STATE.aiThinking || STATE.currentTurn !== 'ai' || STATE.poolGameOver) return;
-    if (STATE.gameMode === 'pool' && STATE.poolBallInHand) {
+    if (isPoolMode() && STATE.poolBallInHand) {
         STATE.poolBallInHand = false;
     }
     STATE.aiThinking = true;

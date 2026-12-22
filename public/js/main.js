@@ -82,7 +82,7 @@ function syncBallColorDropdown() {
     if (trickSel) trickSel.style.display = isTrucos ? 'inline-block' : 'none';
     if (demoBtn) demoBtn.style.display = isTrucos ? 'inline-block' : 'none';
     if (tryBtn) tryBtn.style.display = isTrucos ? 'inline-block' : 'none';
-    const isPool = STATE.gameMode === 'pool';
+    const isPool = isPoolMode();
     if (sel) sel.style.display = (isPractice || isPool) ? 'none' : 'inline-block';
     if (setSel) setSel.style.display = (isPractice || isPool) ? 'none' : 'inline-block';
     if (oppSel) oppSel.style.display = isPractice ? 'none' : 'inline-block';
@@ -142,6 +142,8 @@ function setMode(mode) {
     document.getElementById('btn-casin').classList.toggle('active', mode === 'casin');
     const btnPool = document.getElementById('btn-pool');
     if (btnPool) btnPool.classList.toggle('active', mode === 'pool');
+    const btnPool9 = document.getElementById('btn-pool9');
+    if (btnPool9) btnPool9.classList.toggle('active', mode === 'pool9');
     document.getElementById('btn-clases').classList.toggle('active', mode === 'clases');
     const btnTrucos = document.getElementById('btn-trucos');
     if (btnTrucos) btnTrucos.classList.toggle('active', mode === 'trucos');
@@ -553,6 +555,7 @@ function resetTable() {
     STATE.aiThinking = false;
     STATE.aiCueVisible = false;
     STATE.firstBallHit = null;
+    STATE.firstBallHitNum = null;
     STATE.cueHitPinFoul = false;
     STATE.pinsFallenThisTurn = [];
     STATE.poolPocketedThisTurn = [];
@@ -620,6 +623,42 @@ function resetTable() {
         }
 
         setStatus(`🎱 Pool (Bola 8) contra ${STATE.aiName}. ¡Rompé el triángulo!`);
+        updateUI();
+        return;
+    }
+
+    if (STATE.gameMode === 'pool9') {
+        document.getElementById('palitos-display').style.display = 'none';
+        const playX = TABLE.OFFSET_X + TABLE.RAIL;
+        const cueX = playX + TABLE.PLAY_W * 0.25;
+        const apexX = playX + TABLE.PLAY_W * 0.72;
+        const pr = Math.max(10.5, r - 0.5);
+
+        // White cue ball
+        STATE.balls.push(new Ball(cueX, midY, pr, 'white', 'cue', false, 0));
+
+        // Official 9-Ball diamond rack: 1 at front apex, 9 in center, 2-8 around
+        const diamondRows = [
+            [1],
+            [2, 3],
+            [4, 9, 5],
+            [6, 7],
+            [8]
+        ];
+        const dx = pr * 2 * Math.cos(Math.PI / 6) + 0.6;
+        const dy = pr * 2 + 0.6;
+        for (let row = 0; row < diamondRows.length; row++) {
+            const nums = diamondRows[row];
+            const x = apexX + row * dx;
+            const startY = midY - ((nums.length - 1) * dy) / 2;
+            for (let col = 0; col < nums.length; col++) {
+                const num = nums[col];
+                const type = num === 9 ? 'nine' : 'object';
+                STATE.balls.push(new Ball(x, startY + col * dy, pr, 'white', type, false, num));
+            }
+        }
+
+        setStatus(`🎱 Pool (Bola 9) contra ${STATE.aiName}. ¡Pegale primero a la bola más baja (#1)!`);
         updateUI();
         return;
     }
@@ -733,6 +772,7 @@ function executeShotForce(force, angle, sx, sy, curve = 0) {
     _vcrFrameCounter = 0;
     captureVcrFrame();
     STATE.firstBallHit = null;
+    STATE.firstBallHitNum = null;
     STATE.cueHitPinFoul = false;
     STATE.pinsFallenThisTurn = [];
     STATE.balls.forEach(b => b.hasCollidedThisTurn.clear());
@@ -841,7 +881,7 @@ canvas.addEventListener('mousemove', (e) => {
     }
 
     // Ball-in-Hand placement in Pool mode: move cue ball with mouse, click once to place
-    if (STATE.gameMode === 'pool' && STATE.poolBallInHand && STATE.currentTurn === 'player' && !isMoving() && !STATE.shotInProgress) {
+    if (isPoolMode() && STATE.poolBallInHand && STATE.currentTurn === 'player' && !isMoving() && !STATE.shotInProgress) {
         const cue = getActiveCueBall();
         if (cue) {
             clampBallToFelt(cue, mx, my);
@@ -954,7 +994,7 @@ canvas.addEventListener('mousedown', (e) => {
     if (STATE.waitingModeSelect) return;
 
     // In Pool mode with Ball-in-Hand, first click places the cue ball on the felt
-    if (STATE.gameMode === 'pool' && STATE.poolBallInHand && STATE.currentTurn === 'player' && !isMoving() && !STATE.shotInProgress) {
+    if (isPoolMode() && STATE.poolBallInHand && STATE.currentTurn === 'player' && !isMoving() && !STATE.shotInProgress) {
         const rect = canvas.getBoundingClientRect();
         const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
         const my = (e.clientY - rect.top) * (canvas.height / rect.height);
@@ -965,7 +1005,7 @@ canvas.addEventListener('mousedown', (e) => {
         setStatus('🎱 Bola blanca colocada. Apuntá y tirá.');
         return;
     }
-    if (STATE.gameMode === 'pool' && STATE.poolGameOver) return;
+    if (isPoolMode() && STATE.poolGameOver) return;
 
     // In Clases mode, clicking directly on any ball lets you drag & reposition it
     if (STATE.gameMode === 'clases' && !isMoving() && !STATE.shotInProgress) {
@@ -1485,7 +1525,7 @@ let _bgCache = null;
 let _bgCacheKey = '';
 
 function ensureBackgroundCache() {
-    const bgMode = STATE.gameMode === 'pool' ? 'pool' : (STATE.gameMode === 'casin' ? 'casin' : 'caram');
+    const bgMode = isPoolMode() ? 'pool' : (STATE.gameMode === 'casin' ? 'casin' : 'caram');
     const key = `${canvas.width}x${canvas.height}_${TABLE.OFFSET_X}_${TABLE.OFFSET_Y}_${bgMode}`;
     if (_bgCache && _bgCacheKey === key) return _bgCache;
 
@@ -1551,7 +1591,7 @@ function ensureBackgroundCache() {
     const midX = TABLE.OFFSET_X + TABLE.WIDTH / 2;
     const midY = TABLE.OFFSET_Y + TABLE.HEIGHT / 2;
 
-    if (STATE.gameMode === 'pool' && typeof getPoolPockets === 'function') {
+    if (isPoolMode() && typeof getPoolPockets === 'function') {
         // Dedicated realistic Pool table: bright tournament felt, angled cushion jaws, chrome castings & recessed pockets
         const ox = TABLE.OFFSET_X;
         const oy = TABLE.OFFSET_Y;
@@ -1710,7 +1750,7 @@ function ensureBackgroundCache() {
     }
 
     // Official 5-spot Carambola markings + faint salida line (cached in background)
-    if (STATE.gameMode !== 'casin' && STATE.gameMode !== 'pool') {
+    if (STATE.gameMode !== 'casin' && !isPoolMode()) {
         const playX = TABLE.OFFSET_X + TABLE.RAIL;
         const playY = TABLE.OFFSET_Y + TABLE.RAIL;
         const playW = TABLE.PLAY_W;
@@ -1883,16 +1923,24 @@ function draw() {
     // Cue stick & laser aim (Player or AI)
     const cue = getActiveCueBall();
     // Pool HUD badge (shows Lisas vs Rayadas & Ball-in-Hand prompt)
-    if (STATE.gameMode === 'pool') {
-        const pGrp = STATE.poolGroups && STATE.poolGroups.player;
-        const aGrp = STATE.poolGroups && STATE.poolGroups.ai;
-        const pTxt = pGrp ? (pGrp === 'solids' ? 'LISAS (1-7)' : 'RAYADAS (9-15)') : 'MESA ABIERTA';
-        const aTxt = aGrp ? (aGrp === 'solids' ? 'LISAS (1-7)' : 'RAYADAS (9-15)') : 'MESA ABIERTA';
+    if (isPoolMode()) {
+        let hudText = '';
+        if (STATE.gameMode === 'pool9') {
+            const objNums = STATE.balls.filter(b => b.poolNum > 0).map(b => b.poolNum);
+            const lowest = objNums.length ? Math.min(...objNums) : 9;
+            hudText = `🎱 BOLA 9   |   Objetivo obligatorio: Bola #${lowest}   |   Gana quien emboque la #9`;
+        } else {
+            const pGrp = STATE.poolGroups && STATE.poolGroups.player;
+            const aGrp = STATE.poolGroups && STATE.poolGroups.ai;
+            const pTxt = pGrp ? (pGrp === 'solids' ? 'LISAS (1-7)' : 'RAYADAS (9-15)') : 'MESA ABIERTA';
+            const aTxt = aGrp ? (aGrp === 'solids' ? 'LISAS (1-7)' : 'RAYADAS (9-15)') : 'MESA ABIERTA';
+            hudText = `🎱 ${STATE.playerName}: ${pTxt}   |   ${STATE.aiName}: ${aTxt}`;
+        }
         ctx.save();
         ctx.font = 'bold 11px Inter, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(18, 9, 4, 0.82)';
-        const hudW = 360;
+        const hudW = 410;
         const hudX = TABLE.OFFSET_X + (TABLE.WIDTH - hudW) / 2;
         const hudY = TABLE.OFFSET_Y - 26;
         ctx.fillRect(hudX, hudY, hudW, 20);
@@ -1900,7 +1948,7 @@ function draw() {
         ctx.lineWidth = 1;
         ctx.strokeRect(hudX, hudY, hudW, 20);
         ctx.fillStyle = '#f5d27a';
-        ctx.fillText(`🎱 ${STATE.playerName}: ${pTxt}   |   ${STATE.aiName}: ${aTxt}`, TABLE.OFFSET_X + TABLE.WIDTH / 2, hudY + 13);
+        ctx.fillText(hudText, TABLE.OFFSET_X + TABLE.WIDTH / 2, hudY + 13);
 
         if (STATE.poolBallInHand && STATE.currentTurn === 'player' && cue && !isMoving()) {
             ctx.beginPath();
@@ -1927,7 +1975,7 @@ function draw() {
             ctx.fillText(`🎱🏆 ¡GANÓ ${wName.toUpperCase()}!`, bx + bw / 2, by + 26);
             ctx.fillStyle = '#d8f5e5';
             ctx.font = '12px Inter, sans-serif';
-            ctx.fillText('Partida terminada (Bola 8) — Presioná "Reiniciar" para jugar otra', bx + bw / 2, by + 47);
+            ctx.fillText(`Partida terminada (${STATE.gameMode === 'pool9' ? 'Bola 9' : 'Bola 8'}) — Presioná "Reiniciar" para jugar otra`, bx + bw / 2, by + 47);
         }
         ctx.restore();
     }
@@ -1935,7 +1983,7 @@ function draw() {
     const canShowPlayerCueMode =
         STATE.gameMode === 'carambola' ||
         STATE.gameMode === 'casin' ||
-        (STATE.gameMode === 'pool' && !STATE.poolBallInHand && !STATE.poolGameOver) ||
+        (isPoolMode() && !STATE.poolBallInHand && !STATE.poolGameOver) ||
         STATE.gameMode === 'clases' ||
         (STATE.gameMode === 'trucos' && STATE.trickTryMode);
     if (STATE.waitingModeSelect) {

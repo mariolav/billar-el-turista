@@ -104,7 +104,7 @@ class Ball {
         const { left, right, top, bottom } = getPlayBounds(this.r);
 
         // In Pool mode, only bypass cushion bounce when ball is actually entering a pocket jaw
-        if (STATE.gameMode === 'pool' && typeof getPoolPockets === 'function') {
+        if (isPoolMode() && typeof getPoolPockets === 'function') {
             const pockets = getPoolPockets();
             for (const p of pockets) {
                 const dx = p.x - this.x;

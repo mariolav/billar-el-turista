@@ -70,7 +70,9 @@ function resolveBallCollisions() {
                 b2.hasCollidedThisTurn.add(b1.type);
 
                 if (cueBall && !STATE.firstBallHit) {
-                    STATE.firstBallHit = (cueBall === b1) ? b2.type : b1.type;
+                    const hitOther = (cueBall === b1) ? b2 : b1;
+                    STATE.firstBallHit = hitOther.type;
+                    STATE.firstBallHitNum = hitOther.poolNum || null;
                 }
 
                 onBallCollisionCheck();
@@ -650,7 +652,7 @@ function simulateTrickTelestrator(cueBall, angle, force, sx, sy, curve = 0, maxF
 }
 
 function checkPoolPockets() {
-    if (STATE.gameMode !== 'pool' || typeof getPoolPockets !== 'function') return;
+    if (!isPoolMode() || typeof getPoolPockets !== 'function') return;
     const pockets = getPoolPockets();
     for (let i = STATE.balls.length - 1; i >= 0; i--) {
         const b = STATE.balls[i];
