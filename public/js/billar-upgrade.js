@@ -2675,36 +2675,7 @@
         }
 
         function startBarRoomMurmur() {
-            const ac = ensureBarAudioCtx();
-            if (!ac || barRoomNode) return;
-            // Very soft warm bar room tone (filtered pink-ish noise)
-            const bufLen = ac.sampleRate * 3;
-            const buf = ac.createBuffer(1, bufLen, ac.sampleRate);
-            const data = buf.getChannelData(0);
-            let b0 = 0, b1 = 0, b2 = 0;
-            for (let i = 0; i < bufLen; i++) {
-                const w = Math.random() * 2 - 1;
-                b0 = 0.997 * b0 + w * 0.029;
-                b1 = 0.985 * b1 + w * 0.032;
-                b2 = 0.950 * b2 + w * 0.048;
-                data[i] = (b0 + b1 + b2) * 0.38;
-            }
-            const src = ac.createBufferSource();
-            src.buffer = buf;
-            src.loop = true;
-
-            const lpf = ac.createBiquadFilter();
-            lpf.type = 'lowpass';
-            lpf.frequency.value = 520;
-
-            const g = ac.createGain();
-            g.gain.value = 0.34;
-
-            src.connect(lpf);
-            lpf.connect(g);
-            g.connect(barMasterGain);
-            src.start();
-            barRoomNode = src;
+            // Continuous room noise removed so the bar stays clean and calm
         }
 
         function stopBarAmbient() {
@@ -2841,17 +2812,29 @@
             }
         }
 
-        // Helper: distant background voice callout (never overlaps Mateo or a charging shot)
-        function speakDistantBarVoice(text, vol, pitch, rate, onDone) {
+        const FEMALE_VOICE_HINTS = ['female', 'mujer', 'elena', 'valentina', 'sofia', 'sofía', 'sabina', 'helena', 'laura', 'monica', 'mónica', 'paulina', 'dalia', 'paloma', 'elisa', 'camila', 'lupe', 'penelope'];
+
+        function pickVoiceByGender(wantFemale) {
+            const allEs = getSpanishVoicesSorted();
+            if (!allEs.length) return selectedVoice;
+            if (wantFemale) {
+                return allEs.find(v => FEMALE_VOICE_HINTS.some(h => (v.name || '').toLowerCase().includes(h))) || selectedVoice;
+            }
+            return allEs.find(v => !FEMALE_VOICE_HINTS.some(h => (v.name || '').toLowerCase().includes(h))) || selectedVoice;
+        }
+
+        // Helper: distant background voice callout (always male for mozo/regulars unless wantFemale=true)
+        function speakDistantBarVoice(text, vol, pitch, rate, onDone, wantFemale) {
             if (!barAmbientOn || voiceAnnouncementBusy || STATE.isCharging || !('speechSynthesis' in window) || window.speechSynthesis.speaking) {
                 if (onDone) onDone();
                 return;
             }
             try {
                 if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+                const v = pickVoiceByGender(!!wantFemale);
                 const u = new SpeechSynthesisUtterance(text);
-                u.lang = selectedVoice ? selectedVoice.lang : 'es-UY';
-                if (selectedVoice) u.voice = selectedVoice;
+                u.lang = v ? v.lang : 'es-UY';
+                if (v) u.voice = v;
                 u.volume = vol;
                 u.rate = rate;
                 u.pitch = pitch;
@@ -2883,18 +2866,42 @@
             });
         }
 
-        // Rare, far-away bar regular cheering for Peñarol / calling Toto
+        // Slightly tipsy guy outside the bar door trying to sweet-talk Toto ("Toto no admite borrachos")
         function playDistantPenarolShout() {
             if (!barAmbientOn) return;
             const shouts = [
-                '¡Totooo, vamo el Manya!',
-                '¡Vamo Peñarol nomás!',
-                '¡Toto, traé otra vuelta que hoy gana el Manya!',
-                '¡Arriba el Carbonero, Toto!'
+                'Totooo... vamo el Manya, dejame pasar que estoy bien...',
+                'Totooo, vamo Peñarol nomás... ¡una solita y me voy!',
+                '¡Toto! Arriba el Carbonero... abrime, bo, si yo no tomé nada...',
+                'Vamo el Manya, Totooo... no seas malo, dejame entrar...'
             ];
             const text = shouts[Math.floor(Math.random() * shouts.length)];
-            // Very soft & slightly lower pitch so it sounds far from the billiard table
-            speakDistantBarVoice(text, 0.27, 0.80, 0.96);
+            // Male, slower & slurred, lower pitch, very soft (outside the door)
+            speakDistantBarVoice(text, 0.21, 0.72, 0.80, null, false);
+        }
+
+        // Low, far-away male bar regulars chatting (Piriápolis, clubs, occasional Nacional)
+        function playDistantMaleBarTalk() {
+            if (!barAmbientOn) return;
+            const regularLines = [
+                'Está lindo para la playa hoy',
+                'Qué belleza Piriápolis',
+                'Che, qué cara está la temporada, pero linda',
+                'Hoy pasé por el Piria',
+                'El Taba está a pleno',
+                'Vamo el Tabaré',
+                'Vamo el Bolié',
+                'El Fénix no baja',
+                'Piriápolis en verano no tiene igual'
+            ];
+            const nacionalLines = [
+                'A ver cómo andan los bolsilludos hoy',
+                'Los tricos vienen bravos este año'
+            ];
+            // Mention Nacional less often (~18% of the time)
+            const pool = Math.random() < 0.18 ? nacionalLines : regularLines;
+            const text = pool[Math.floor(Math.random() * pool.length)];
+            speakDistantBarVoice(text, 0.20, 0.84, 0.98, null, false);
         }
 
         // Bottle / glass clink (double resonant tink)
@@ -2940,47 +2947,19 @@
             osc.stop(now + 0.13);
         }
 
-        // Faint mixed-sex distant bar voices & far-away laughs (hard to make out, just atmosphere)
+        // Distant female customer chatting casually from another table (never a waiter/mozo)
         function playFaintMixedChatterVoice() {
-            if (!barAmbientOn || voiceAnnouncementBusy || STATE.isCharging || !('speechSynthesis' in window) || window.speechSynthesis.speaking) {
-                playDistantChatter();
-                return;
-            }
-            const snippets = [
-                'jajaja, no me digas',
-                'che, qué bárbaro',
-                'sí, sí, claro',
-                'jajaja, mirá vos',
-                'otro día te cuento',
-                'qué calor hace hoy, che',
-                'jajaja, tal cual',
-                'una más y nos vamos'
+            const customerLines = [
+                'Jajaja, no me digas',
+                'Che, qué lindo está para la playa hoy',
+                'Qué belleza Piriápolis',
+                'Che, qué cara está la temporada, pero linda',
+                'Jajaja, mirá vos qué bárbaro',
+                'Sí, sí, claro, después te cuento',
+                'Qué lindo día se puso hoy'
             ];
-            const text = snippets[Math.floor(Math.random() * snippets.length)];
-            try {
-                if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-                const allEs = getSpanishVoicesSorted();
-                const femaleHints = ['female', 'mujer', 'elena', 'valentina', 'sofia', 'sofía', 'sabina', 'helena', 'laura', 'monica', 'mónica', 'paulina', 'dalia', 'paloma'];
-                const useFemale = Math.random() < 0.5;
-                let pickedVoice = selectedVoice;
-                if (allEs.length > 1) {
-                    const fem = allEs.find(v => femaleHints.some(h => (v.name || '').toLowerCase().includes(h)));
-                    const mal = allEs.find(v => !femaleHints.some(h => (v.name || '').toLowerCase().includes(h)));
-                    if (useFemale && fem) pickedVoice = fem;
-                    else if (!useFemale && mal) pickedVoice = mal;
-                }
-                const u = new SpeechSynthesisUtterance(text);
-                u.lang = pickedVoice ? pickedVoice.lang : 'es-UY';
-                if (pickedVoice) u.voice = pickedVoice;
-                u.volume = 0.17 + Math.random() * 0.05; // Very faint & far away
-                u.pitch = useFemale ? (1.18 + Math.random() * 0.12) : (0.76 + Math.random() * 0.1);
-                u.rate = 1.05 + Math.random() * 0.12;
-                window.speechSynthesis.speak(u);
-                // Layer subtle room chatter right underneath
-                playDistantChatter();
-            } catch (e) {
-                playDistantChatter();
-            }
+            const text = customerLines[Math.floor(Math.random() * customerLines.length)];
+            speakDistantBarVoice(text, 0.19, 1.15, 1.03, null, true);
         }
 
         let firstBarOrderPlayed = false;
@@ -2996,11 +2975,11 @@
                     playFaintMixedChatterVoice();
                 } else {
                     const r = Math.random();
-                    if (r < 0.24) playFaintMixedChatterVoice();
-                    else if (r < 0.38) playDistantChatter();
-                    else if (r < 0.56) playBarWaiterOrder();
-                    else if (r < 0.66) playDistantPenarolShout();
-                    else if (r < 0.85) playBottleClink();
+                    if (r < 0.20) playFaintMixedChatterVoice();
+                    else if (r < 0.44) playDistantMaleBarTalk();
+                    else if (r < 0.62) playBarWaiterOrder();
+                    else if (r < 0.72) playDistantPenarolShout();
+                    else if (r < 0.88) playBottleClink();
                     else playCupSaucer();
                 }
                 scheduleNextBarEvent();
@@ -3138,9 +3117,10 @@
             if ('speechSynthesis' in window) {
                 try {
                     if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+                    const mozoVoice = pickVoiceByGender(false);
                     const u = new SpeechSynthesisUtterance(phrase);
-                    u.lang = selectedVoice ? selectedVoice.lang : 'es-UY';
-                    if (selectedVoice) u.voice = selectedVoice;
+                    u.lang = mozoVoice ? mozoVoice.lang : 'es-UY';
+                    if (mozoVoice) u.voice = mozoVoice;
                     u.volume = 0.65;
                     u.rate = 1.02;
                     u.pitch = 0.86;

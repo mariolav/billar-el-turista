@@ -1276,6 +1276,39 @@ function drawMasseArcPreview(cue, nx, ny) {
     return true;
 }
 
+function getPlayerSkillLevel() {
+    if (STATE.gameMode === 'clases' || STATE.gameMode === 'trucos' || STATE.trickDemoRunning) {
+        return 25; // Generous helper length in practice modes
+    }
+    let skill = 50;
+    if (Array.isArray(STATE.opponents)) {
+        const pName = (STATE.playerName || '').trim().toLowerCase();
+        const found = STATE.opponents.find(p => (p.name || '').trim().toLowerCase() === pName);
+        if (found && typeof found.skill === 'number') skill = found.skill;
+    }
+    return Math.max(10, Math.min(100, skill));
+}
+
+function getPlayerLaserMaxDist() {
+    const skill = getPlayerSkillLevel();
+    // <= 50%: full 1200px primary ray; 50% -> 100%: shrinks smoothly down to 110px
+    if (skill <= 50) return 1200;
+    const t = Math.min(1, Math.max(0, (skill - 50) / 50));
+    return Math.round(1200 * Math.pow(1 - t * 0.78, 2) + 60);
+}
+
+function getLaserGuideScale() {
+    // Continuous scale across 10%..100%:
+    // 10% -> 2.4x | 35% -> 1.55x | 50% -> 1.0x | 75% -> 0.55x | 100% -> 0.25x
+    const skill = getPlayerSkillLevel();
+    if (skill <= 50) {
+        const bonus = (50 - skill) / 40; // 0 at 50%, 1.0 at 10%
+        return 1.0 + bonus * 1.4;
+    }
+    const t = (skill - 50) / 50;
+    return Math.max(0.25, 1.0 - t * 0.75);
+}
+
 function drawLaserAim(cue, nx, ny) {
     if (!STATE.laserAim) return;
     if (drawMasseArcPreview(cue, nx, ny)) return;
@@ -1290,7 +1323,8 @@ function drawLaserAim(cue, nx, ny) {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
     ctx.lineWidth = 0.85;
 
-    const seg1 = castLaserRay(cue.x, cue.y, nx, ny, cue, 1200);
+    const maxLaserDist = getPlayerLaserMaxDist();
+    const seg1 = castLaserRay(cue.x, cue.y, nx, ny, cue, maxLaserDist);
     ctx.beginPath();
     ctx.moveTo(cue.x, cue.y);
     ctx.lineTo(seg1.x, seg1.y);
@@ -1316,7 +1350,8 @@ function drawLaserAim(cue, nx, ny) {
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(target.x, target.y);
-        ctx.lineTo(target.x + hitNx * 75, target.y + hitNy * 75);
+        const guideScale = getLaserGuideScale();
+        ctx.lineTo(target.x + hitNx * (75 * guideScale), target.y + hitNy * (75 * guideScale));
         ctx.stroke();
 
         const dot = hitNx * nx + hitNy * ny;
@@ -1331,7 +1366,7 @@ function drawLaserAim(cue, nx, ny) {
 
         const cueLen = Math.hypot(cueVx, cueVy);
         if (cueLen > 0.05) {
-            const scale = Math.min(80, cueLen * 85);
+            const scale = Math.min(80 * guideScale, cueLen * 85 * guideScale);
             ctx.strokeStyle = STATE.spinY > 0.2
                 ? 'rgba(255, 165, 0, 0.65)'
                 : (STATE.spinY < -0.2
@@ -1368,7 +1403,8 @@ function drawLaserAim(cue, nx, ny) {
         rdx /= rLen;
         rdy /= rLen;
 
-        const seg2 = castLaserRay(seg1.x, seg1.y, rdx, rdy, cue, 220);
+        const seg2Dist = Math.round(220 * getLaserGuideScale());
+        const seg2 = castLaserRay(seg1.x, seg1.y, rdx, rdy, cue, seg2Dist);
         ctx.strokeStyle = Math.abs(STATE.spinX) > 0.1
             ? 'rgba(130, 255, 150, 0.65)'
             : 'rgba(255, 255, 255, 0.28)';
