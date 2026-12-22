@@ -4993,26 +4993,75 @@
             });
         }
 
-        async function probeTvChannelUrl(url) {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 3500);
-            try {
-                const resp = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store', signal: ctrl.signal });
-                if (!resp.ok) {
+        function probeTvChannelSignal(url, HlsLib) {
+            return new Promise((resolve) => {
+                let settled = false;
+                let hls = null;
+                const vid = document.createElement('video');
+                vid.muted = true;
+                vid.playsInline = true;
+                vid.preload = 'auto';
+
+                const finish = (ok) => {
+                    if (settled) return;
+                    settled = true;
                     clearTimeout(timer);
-                    return false;
+                    try { if (hls) hls.destroy(); } catch (e) {}
+                    try {
+                        vid.onloadeddata = null;
+                        vid.oncanplay = null;
+                        vid.onerror = null;
+                        vid.pause();
+                        vid.removeAttribute('src');
+                        vid.load();
+                    } catch (e) {}
+                    resolve(ok);
+                };
+
+                // Generous 5.5s timeout per channel to confirm a real video signal
+                const timer = setTimeout(() => finish(false), 5500);
+
+                vid.onloadeddata = () => finish(true);
+                vid.oncanplay = () => finish(true);
+                vid.onerror = () => finish(false);
+
+                const isHlsUrl = /\.m3u8(\?|$)/i.test(url);
+                if (isHlsUrl && !vid.canPlayType('application/vnd.apple.mpegurl')) {
+                    if (HlsLib && HlsLib.isSupported()) {
+                        try {
+                            hls = new HlsLib({
+                                maxBufferLength: 4,
+                                maxMaxBufferLength: 6,
+                                manifestLoadingTimeOut: 4000,
+                                levelLoadingTimeOut: 4000,
+                                fragLoadingTimeOut: 4000,
+                                manifestLoadingMaxRetry: 0,
+                                levelLoadingMaxRetry: 0,
+                                fragLoadingMaxRetry: 0
+                            });
+                            hls.on(HlsLib.Events.FRAG_LOADED, () => finish(true));
+                            hls.on(HlsLib.Events.ERROR, (ev, data) => {
+                                if (data && data.fatal) finish(false);
+                            });
+                            hls.loadSource(url);
+                            hls.attachMedia(vid);
+                            return;
+                        } catch (e) {
+                            finish(false);
+                            return;
+                        }
+                    }
+                    finish(false);
+                    return;
                 }
-                if (/\.m3u8(\?|$)/i.test(url)) {
-                    const txt = await resp.text();
-                    clearTimeout(timer);
-                    return txt.includes('#EXTM3U');
+
+                try {
+                    vid.src = url;
+                    vid.load();
+                } catch (e) {
+                    finish(false);
                 }
-                clearTimeout(timer);
-                return true;
-            } catch (e) {
-                clearTimeout(timer);
-                return false;
-            }
+            });
         }
 
         async function runTvAutoScan() {
@@ -5024,10 +5073,20 @@
             const list = await loadUruguayM3uChannels();
             if (!list.length) return;
 
+            const prevPaused = STATE.isPaused;
+            STATE.isPaused = true;
+
             tvScanning = true;
             tvScanAbort = false;
             stopTvStream();
             tvBlockedUrls.clear();
+
+            const manoloMsg = '📡 Manolo está moviendo la antena en el techo para agarrar bien los canales...';
+            if (typeof setStatus === 'function') setStatus(manoloMsg);
+            if (tvOffLabel) {
+                tvOffLabel.style.display = 'flex';
+                tvOffLabel.innerHTML = '📡 SINTONIZANDO...<span style="font-size:8.5px;font-weight:600;margin-top:4px;color:#f5d27a;line-height:1.25;">Manolo está moviendo la antena en el techo para agarrar bien los canales...</span>';
+            }
 
             if (tvScanBtn) {
                 tvScanBtn.classList.add('scanning');
@@ -5037,17 +5096,20 @@
             if (tvScanBarWrap) tvScanBarWrap.style.display = 'block';
             if (tvScanBarFill) tvScanBarFill.style.width = '0%';
 
+            const HlsLib = await ensureHlsLib();
+
             const total = list.length;
             let checked = 0;
             let okCount = 0;
-            const CONCURRENCY = 6;
+            const CONCURRENCY = 2; // Slow, real-signal scan (like a TV tuner)
             let cursor = 0;
 
             const worker = async () => {
                 while (cursor < total && !tvScanAbort && tvOn) {
                     const idx = cursor++;
                     const ch = list[idx];
-                    const ok = await probeTvChannelUrl(ch.url);
+                    if (tvStatusMsg) tvStatusMsg.textContent = `📡 ${checked}/${total} (OK: ${okCount}) • ${ch.name}`;
+                    const ok = await probeTvChannelSignal(ch.url, HlsLib);
                     if (tvScanAbort || !tvOn) break;
                     checked++;
                     if (ok) {
@@ -5057,16 +5119,20 @@
                     }
                     const pct = Math.round((checked / total) * 100);
                     if (tvScanBarFill) tvScanBarFill.style.width = pct + '%';
-                    if (tvStatusMsg) tvStatusMsg.textContent = `📡 Sintonizando ${checked}/${total} (OK: ${okCount})`;
+                    if (tvStatusMsg) tvStatusMsg.textContent = `📡 ${checked}/${total} (OK: ${okCount}) • ${ok ? '✅' : '🚫'} ${ch.name}`;
                 }
             };
 
             await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 
             tvScanning = false;
+            STATE.isPaused = prevPaused;
             saveTvBlocked();
             renderTvChannelDropdown();
 
+            if (tvOffLabel) {
+                tvOffLabel.innerHTML = '📺 TV OFF<span style="font-size:8px;font-weight:500;margin-top:2px;opacity:0.75;">🇺🇾 UY / 🇦🇷 AR TV</span>';
+            }
             if (tvScanBtn) {
                 tvScanBtn.classList.remove('scanning');
                 tvScanBtn.textContent = '📡';
@@ -5077,8 +5143,10 @@
             if (!tvOn) return;
             if (tvScanAbort) {
                 if (tvStatusMsg) tvStatusMsg.textContent = `⏹ Escaneo detenido (${okCount} OK)`;
+                if (typeof setStatus === 'function') setStatus(`⏹ Manolo bajó del techo — escaneo detenido (${okCount} canales OK).`);
             } else {
                 if (tvStatusMsg) tvStatusMsg.textContent = `✅ Sintonizados: ${okCount} canales OK`;
+                if (typeof setStatus === 'function') setStatus(`✅ ¡Listo! Manolo acomodó la antena: ${okCount} canales con buena señal.`);
             }
             if (tvSelectedUrl) {
                 playTvChannel(tvSelectedUrl);
