@@ -24,6 +24,17 @@ Write-Host "Updated $versionFile -> v$Version" -ForegroundColor Green
 
 git add .
 git commit -m "v$Version - $Message"
+
+git pull --rebase -X theirs origin main
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Pull/rebase failed."
+    exit 1
+}
+
 git push
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Push failed."
+    exit 1
+}
 
 Write-Host "Pushed v$Version to GitHub! Wait ~30s for Actions, then Pull & Recreate in Dockhand." -ForegroundColor Cyan
