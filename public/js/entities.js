@@ -101,17 +101,18 @@ class Ball {
         if (Math.abs(this.vy) < 0.05) this.vy = 0;
         if (this.vx === 0 && this.vy === 0) this.spinX *= Math.pow(0.92, dt);
 
-        const left = TABLE.OFFSET_X + TABLE.RAIL + this.r;
-        const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - this.r;
-        const top = TABLE.OFFSET_Y + TABLE.RAIL + this.r;
-        const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - this.r;
+        const cushionInset = (STATE.gameMode === 'pool') ? 9 : 0;
+        const left = TABLE.OFFSET_X + TABLE.RAIL + cushionInset + this.r;
+        const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cushionInset - this.r;
+        const top = TABLE.OFFSET_Y + TABLE.RAIL + cushionInset + this.r;
+        const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cushionInset - this.r;
 
         // In Pool mode, let balls enter the 6 pocket jaws cleanly without bouncing off the rail
         if (STATE.gameMode === 'pool' && typeof getPoolPockets === 'function') {
             const pockets = getPoolPockets();
             for (const p of pockets) {
                 const d = Math.hypot(this.x - p.x, this.y - p.y);
-                if (d < p.r + this.r * 1.35) {
+                if (d < p.r + this.r * 1.65) {
                     return;
                 }
             }

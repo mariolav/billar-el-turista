@@ -796,10 +796,11 @@ let lastMouseY = null;
 STATE.draggingBall = null;
 
 function clampBallToFelt(ball, x, y) {
-    const left = TABLE.OFFSET_X + TABLE.RAIL + ball.r;
-    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - ball.r;
-    const top = TABLE.OFFSET_Y + TABLE.RAIL + ball.r;
-    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - ball.r;
+    const cushionInset = (STATE.gameMode === 'pool') ? 9 : 0;
+    const left = TABLE.OFFSET_X + TABLE.RAIL + cushionInset + ball.r;
+    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cushionInset - ball.r;
+    const top = TABLE.OFFSET_Y + TABLE.RAIL + cushionInset + ball.r;
+    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cushionInset - ball.r;
     let nx = Math.max(left, Math.min(right, x));
     let ny = Math.max(top, Math.min(bottom, y));
     // Prevent overlapping other balls

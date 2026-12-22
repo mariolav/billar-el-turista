@@ -113,10 +113,11 @@ function castLaserRay(ox, oy, dx, dy, cueBall, maxDist) {
     let hitSide = '';
     let hitBall = null;
 
-    const left = TABLE.OFFSET_X + TABLE.RAIL + cueBall.r;
-    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cueBall.r;
-    const top = TABLE.OFFSET_Y + TABLE.RAIL + cueBall.r;
-    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cueBall.r;
+    const cushionInset = (STATE.gameMode === 'pool') ? 9 : 0;
+    const left = TABLE.OFFSET_X + TABLE.RAIL + cushionInset + cueBall.r;
+    const right = TABLE.OFFSET_X + TABLE.WIDTH - TABLE.RAIL - cushionInset - cueBall.r;
+    const top = TABLE.OFFSET_Y + TABLE.RAIL + cushionInset + cueBall.r;
+    const bottom = TABLE.OFFSET_Y + TABLE.HEIGHT - TABLE.RAIL - cushionInset - cueBall.r;
 
     if (dx > 0.0001) {
         const t = (right - ox) / dx;
