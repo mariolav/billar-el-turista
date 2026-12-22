@@ -1479,6 +1479,239 @@
             vcrGroup.appendChild(clasesPinsBtn);
         }
 
+
+        // =========================================================
+        // 12. PRACTICE VCR + RETRY + POTENCIA BAR (TRUCOS & CLASES)
+        //     Positioned right below the table so the mouse stays near the felt
+        // =========================================================
+        const vcrBarStyle = document.createElement('style');
+        vcrBarStyle.textContent = `
+            #bt-practice-vcr {
+                position: fixed;
+                bottom: 56px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 965;
+                display: none;
+                align-items: center;
+                gap: 6px;
+                padding: 6px 10px;
+                background: rgba(18, 9, 4, 0.92);
+                border: 1.5px solid #c9a14a;
+                border-radius: 10px;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
+                font-family: Inter, system-ui, -apple-system, sans-serif;
+                color: #f5e8ce;
+                user-select: none;
+                flex-wrap: wrap;
+                justify-content: center;
+                max-width: 96vw;
+            }
+            .bt-vcr-btn {
+                background: #2b170b;
+                color: #f5d27a;
+                border: 1px solid rgba(201, 161, 74, 0.55);
+                border-radius: 6px;
+                padding: 5px 9px;
+                font-size: 12px;
+                font-weight: 700;
+                cursor: pointer;
+                transition: background 0.12s ease, transform 0.1s ease;
+                white-space: nowrap;
+            }
+            .bt-vcr-btn:hover { background: #472512; }
+            .bt-vcr-btn:active { transform: scale(0.96); }
+            .bt-vcr-btn.primary {
+                background: linear-gradient(180deg, #f1cf68 0%, #c4972a 100%);
+                color: #170c05;
+                border-color: #fff0b8;
+            }
+            .bt-vcr-btn.active-slow {
+                background: #1b4d3e;
+                color: #7dff9b;
+                border-color: #7dff9b;
+            }
+            .bt-vcr-sep {
+                width: 1px;
+                height: 20px;
+                background: rgba(201, 161, 74, 0.35);
+                margin: 0 2px;
+            }
+            .bt-vcr-power-wrap {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 0 4px;
+                font-size: 11.5px;
+                font-weight: 700;
+                color: #f5d27a;
+            }
+            .bt-vcr-power-track {
+                width: 78px;
+                height: 9px;
+                background: #0d0603;
+                border: 1px solid rgba(201, 161, 74, 0.55);
+                border-radius: 5px;
+                overflow: hidden;
+            }
+            #bt-vcr-power-fill {
+                height: 100%;
+                width: 0%;
+                background: linear-gradient(90deg, #7dff9b 0%, #f5d27a 55%, #ff6b6b 100%);
+                transition: width 0.04s linear;
+            }
+            #bt-vcr-power-pct {
+                min-width: 34px;
+                text-align: right;
+                color: #7dff9b;
+                font-variant-numeric: tabular-nums;
+            }
+        `;
+        document.head.appendChild(vcrBarStyle);
+
+        const practiceVcr = document.createElement('div');
+        practiceVcr.id = 'bt-practice-vcr';
+        practiceVcr.innerHTML = `
+            <button type="button" class="bt-vcr-btn primary" id="bt-vcr-retry" title="Reintentar sin mover el mouse lejos de la mesa (Tecla R)">🎯 Reintentar (R)</button>
+            <button type="button" class="bt-vcr-btn" id="bt-vcr-demo" title="Ver demo del truco">▶ Demo</button>
+            <span class="bt-vcr-sep"></span>
+            <button type="button" class="bt-vcr-btn" id="bt-vcr-back" title="Retroceder paso a paso">⏮</button>
+            <button type="button" class="bt-vcr-btn" id="bt-vcr-playpause" title="Pausar / Seguir (Espacio)">⏸ Pausa</button>
+            <button type="button" class="bt-vcr-btn" id="bt-vcr-fwd" title="Avanzar paso a paso">⏭</button>
+            <button type="button" class="bt-vcr-btn" id="bt-vcr-slow" title="Cámara lenta (100% / 50% / 25%)">🐢 100%</button>
+            <span class="bt-vcr-sep"></span>
+            <div class="bt-vcr-power-wrap" title="Potencia del tiro">
+                <span>⚡ Potencia</span>
+                <div class="bt-vcr-power-track"><div id="bt-vcr-power-fill"></div></div>
+                <span id="bt-vcr-power-pct">0%</span>
+            </div>
+            <span class="bt-vcr-sep"></span>
+            <div class="bt-vcr-power-wrap" title="Elevación del taco para Massé (Teclas Q / E)">
+                <span>📐</span>
+                <button type="button" class="bt-vcr-btn" id="bt-vcr-elev-down" style="padding:2px 6px;font-size:11px;">−</button>
+                <span id="bt-vcr-elev-val" style="min-width:28px;text-align:center;color:#7dff9b;font-variant-numeric:tabular-nums;">0°</span>
+                <button type="button" class="bt-vcr-btn" id="bt-vcr-elev-up" style="padding:2px 6px;font-size:11px;">+</button>
+            </div>
+        `;
+        document.body.appendChild(practiceVcr);
+
+        const vcrRetryBtn = document.getElementById('bt-vcr-retry');
+        const vcrDemoBtn = document.getElementById('bt-vcr-demo');
+        const vcrBackBtn = document.getElementById('bt-vcr-back');
+        const vcrPlayPauseBtn = document.getElementById('bt-vcr-playpause');
+        const vcrFwdBtn = document.getElementById('bt-vcr-fwd');
+        const vcrSlowBtn = document.getElementById('bt-vcr-slow');
+        const vcrPowerFill = document.getElementById('bt-vcr-power-fill');
+        const vcrPowerPct = document.getElementById('bt-vcr-power-pct');
+        const vcrElevVal = document.getElementById('bt-vcr-elev-val');
+        const vcrElevDown = document.getElementById('bt-vcr-elev-down');
+        const vcrElevUp = document.getElementById('bt-vcr-elev-up');
+
+        vcrElevDown.addEventListener('click', (e) => {
+            e.stopPropagation();
+            STATE.cueElevation = Math.max(0, (STATE.cueElevation || 0) - 5);
+            syncElevationUI();
+            syncPracticeVcrUI();
+        });
+        vcrElevUp.addEventListener('click', (e) => {
+            e.stopPropagation();
+            STATE.cueElevation = Math.min(80, (STATE.cueElevation || 0) + 5);
+            syncElevationUI();
+            syncPracticeVcrUI();
+        });
+
+        vcrRetryBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            STATE.isPaused = false;
+            if (STATE.gameMode === 'trucos' && typeof tryTrickAgain === 'function') {
+                tryTrickAgain();
+            } else if (STATE.gameMode === 'clases' && typeof resetTable === 'function') {
+                resetTable();
+                if (typeof setStatus === 'function') setStatus('🔄 Clase reiniciada.');
+            }
+        });
+
+        vcrDemoBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            STATE.isPaused = false;
+            if (STATE.gameMode === 'trucos' && typeof runTrickDemo === 'function') {
+                runTrickDemo();
+            }
+        });
+
+        vcrBackBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (typeof window.vcrStepBack === 'function') window.vcrStepBack();
+        });
+
+        vcrPlayPauseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            STATE.isPaused = !STATE.isPaused;
+            if (typeof setStatus === 'function') {
+                setStatus(STATE.isPaused ? '⏸ PAUSA — Usá ⏮ / ⏭ o ▶ Seguir' : '▶ Reanudado...');
+            }
+            syncPracticeVcrUI();
+        });
+
+        vcrFwdBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (typeof window.vcrStepForward === 'function') window.vcrStepForward();
+        });
+
+        const SLOW_STEPS = [1.0, 0.5, 0.25];
+        vcrSlowBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cur = STATE.motionSpeed || 1.0;
+            const next = cur > 0.75 ? 0.5 : (cur > 0.35 ? 0.25 : 1.0);
+            STATE.motionSpeed = next;
+            if (typeof updateMotionSpeed === 'function') updateMotionSpeed(next);
+            const sliders = Array.from(document.querySelectorAll('header input[type="range"], input[type="range"]'));
+            const velSlider = sliders.find(el =>
+                /vel|speed/i.test(el.id + ' ' + el.name + ' ' + (el.title || '') + ' ' + (el.getAttribute('oninput') || ''))
+            );
+            if (velSlider) {
+                const maxVal = parseFloat(velSlider.max) || 100;
+                velSlider.value = maxVal <= 2 ? next : Math.round(next * 100);
+            }
+            syncPracticeVcrUI();
+        });
+
+        function syncPracticeVcrUI() {
+            const isPractice = STATE.gameMode === 'trucos' || STATE.gameMode === 'clases';
+            practiceVcr.style.display = isPractice ? 'flex' : 'none';
+            if (!isPractice) return;
+
+            vcrDemoBtn.style.display = STATE.gameMode === 'trucos' ? 'inline-block' : 'none';
+            vcrPlayPauseBtn.textContent = STATE.isPaused ? '▶ Seguir' : '⏸ Pausa';
+
+            const spd = Math.round((STATE.motionSpeed || 1) * 100);
+            vcrSlowBtn.textContent = `🐢 ${spd}%`;
+            vcrSlowBtn.classList.toggle('active-slow', spd < 100);
+
+            // Live Potencia readout: charging power > demo power > trick target power
+            let pct = 0;
+            let isTarget = false;
+            if (STATE.isCharging && STATE.maxPower) {
+                pct = Math.round((STATE.power / STATE.maxPower) * 100);
+            } else if (STATE.trickDemoRunning && STATE.demoPowerPct > 0) {
+                pct = STATE.demoPowerPct;
+            } else if (STATE.gameMode === 'trucos' && STATE.trickTargetPct > 0) {
+                pct = STATE.trickTargetPct;
+                isTarget = true;
+            }
+            vcrPowerFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+            vcrPowerFill.style.opacity = isTarget ? '0.65' : '1';
+            vcrPowerPct.textContent = `${pct}%`;
+            vcrPowerPct.style.color = isTarget ? '#f5d27a' : '#7dff9b';
+
+            const elev = Math.max(0, Math.min(80, Math.round(STATE.cueElevation || 0)));
+            if (vcrElevVal) {
+                vcrElevVal.textContent = `${elev}°`;
+                vcrElevVal.style.color = elev >= 55 ? '#ff8585' : (elev > 0 ? '#f5d27a' : '#7dff9b');
+            }
+        }
+        setInterval(syncPracticeVcrUI, 60);
+
         // SINGLE LIGHTWEIGHT 250ms TICKER (handles Rail Spacer, Voice Announcer, & Stuck-Cue Watchdog)
         let stillTicks = 0;
         setInterval(() => {

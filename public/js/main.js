@@ -394,6 +394,23 @@ function getActivePlayerCurve(sx) {
     return tr.allowPlayerCurve ? sx * 0.22 : 0;
 }
 
+function refreshTrickTelestrator() {
+    if (STATE.gameMode !== 'trucos' || !STATE.showTrickPath || typeof simulateTrickTelestrator !== 'function') {
+        STATE.trickTelestrator = null;
+        return;
+    }
+    const tr = getCurrentTrick();
+    const cue = getActiveCueBall();
+    if (!tr || !cue) {
+        STATE.trickTelestrator = null;
+        return;
+    }
+    const targetAngle = (tr.demoAngleDeg * Math.PI) / 180;
+    STATE.trickTelestrator = simulateTrickTelestrator(
+        cue, targetAngle, tr.demoForce, tr.sx, tr.sy, tr.curve || 0, 260
+    );
+}
+
 function setupTrick(midX, midY, r) {
     const tr = getCurrentTrick();
     STATE.balls = tr.balls(midX, midY, r);
@@ -409,9 +426,12 @@ function setupTrick(midX, midY, r) {
     STATE.spinX = tr.sx;
     STATE.spinY = tr.sy;
     STATE.cueElevation = tr.elevDeg || 0;
+    const _fr = Math.max(0, Math.min(1, (tr.demoForce - 0.6) / 23.4));
+    STATE.trickTargetPct = Math.round(Math.pow(_fr, 1 / 1.5) * 100);
     STATE.aimAngle = (tr.demoAngleDeg * Math.PI) / 180;
     updateSpinUI();
     if (typeof window.syncElevationUI === 'function') window.syncElevationUI();
+    refreshTrickTelestrator();
     setStatus(`🏆 ${tr.title}: ${tr.desc} Presioná "▶ Ver Demo" o tirá para intentarlo.`);
 }
 
@@ -456,15 +476,23 @@ function runTrickDemo() {
     updateSpinUI();
     if (typeof window.syncElevationUI === 'function') window.syncElevationUI();
 
-    // Telestrator / Chambon path disabled for smoother performance
-    STATE.trickTelestrator = null;
+    // Show telestrator path & numbered hit points when "Mostrar ruta" is checked
+    refreshTrickTelestrator();
 
     setStatus(`🏆 DEMO CAMPEONATO — ${tr.title}: ¡Ahí va el tiro!`);
 
-    const visualPower = Math.min(STATE.maxPower, (tr.demoForce / 24) * STATE.maxPower);
+    // Match powerToForce inverse so the power bar shows the exact equivalent player power
+    const forceRatio = Math.max(0, Math.min(1, (tr.demoForce - 0.6) / 23.4));
+    const visualPower = Math.min(STATE.maxPower, Math.pow(forceRatio, 1 / 1.5) * STATE.maxPower);
+    const targetPct = Math.round((visualPower / STATE.maxPower) * 100);
+    const powerFillEl = document.getElementById('power-fill');
+
     STATE.aiCueVisible = true;
     STATE.aiCuePullBack = 0;
+    STATE.demoPreviewForce = tr.demoForce;
+    STATE.demoPowerPct = 0;
     STATE.aimAngle = targetAngle - 0.14;
+    if (powerFillEl) powerFillEl.style.width = '0%';
 
     let step = 0;
     trickDemoInterval = setInterval(() => {
@@ -472,23 +500,43 @@ function runTrickDemo() {
             clearInterval(trickDemoInterval);
             trickDemoInterval = null;
             STATE.aiCueVisible = false;
+            STATE.demoPreviewForce = 0;
+            STATE.demoPowerPct = 0;
+            if (powerFillEl) powerFillEl.style.width = '0%';
             return;
         }
+        if (STATE.isPaused) return;
         step++;
-        if (step <= 18) {
-            STATE.aimAngle += (targetAngle - STATE.aimAngle) * 0.22;
-        } else if (step <= 32) {
-            STATE.aiCuePullBack = ((step - 18) / 14) * (visualPower * 1.5);
-        } else if (step <= 36) {
+        if (step <= 20) {
+            // Smoothly line up the cue to the target angle
+            STATE.aimAngle += (targetAngle - STATE.aimAngle) * 0.24;
+        } else if (step <= 52) {
+            // Hold steady at target aim so player can see spin, elevation, and arc
+            STATE.aimAngle = targetAngle;
+        } else if (step <= 78) {
+            // Pull back cue & fill power bar smoothly to target power
+            const p = (step - 52) / 26;
+            STATE.aiCuePullBack = p * (visualPower * 1.5);
+            STATE.demoPowerPct = Math.round(p * targetPct);
+            if (powerFillEl) powerFillEl.style.width = `${p * targetPct}%`;
+        } else if (step <= 116) {
+            // Hold at full demo power + arc visible so player can study the exact setup
+            STATE.aiCuePullBack = visualPower * 1.5;
+            STATE.demoPowerPct = targetPct;
+            if (powerFillEl) powerFillEl.style.width = `${targetPct}%`;
+        } else if (step <= 121) {
+            // Forward strike
             STATE.aiCuePullBack *= 0.25;
         } else {
             clearInterval(trickDemoInterval);
             trickDemoInterval = null;
             STATE.aiCueVisible = false;
             STATE.aiCuePullBack = 0;
+            STATE.demoPreviewForce = 0;
+            STATE.demoPowerPct = 0;
             executeShotForce(tr.demoForce, targetAngle, tr.sx, tr.sy, tr.curve);
         }
-    }, 28);
+    }, 30);
 }
 
 function resetTable() {
@@ -632,6 +680,10 @@ function executeShotForce(force, angle, sx, sy, curve = 0) {
 
     STATE.shotInProgress = true;
     STATE.scoredThisTurn = false;
+    STATE.vcrHistory = [];
+    STATE.vcrIndex = -1;
+    _vcrFrameCounter = 0;
+    captureVcrFrame();
     STATE.firstBallHit = null;
     STATE.cueHitPinFoul = false;
     STATE.pinsFallenThisTurn = [];
@@ -646,9 +698,13 @@ function executeShotForce(force, angle, sx, sy, curve = 0) {
         if ((STATE.cueElevation || 0) >= 55 && force >= 16) {
             setStatus('⚠️ ¡Cuidado con el paño! Massé muy parado y fuerte.');
         }
-        resetSpin();
-        STATE.cueElevation = 0;
-        if (typeof window.syncElevationUI === 'function') window.syncElevationUI();
+        // In Trucos & Clases, keep the spin ball point & elevation visible as long as possible
+        // so the player can study them during the shot and VCR playback
+        if (STATE.gameMode !== 'trucos' && STATE.gameMode !== 'clases') {
+            resetSpin();
+            STATE.cueElevation = 0;
+            if (typeof window.syncElevationUI === 'function') window.syncElevationUI();
+        }
     }
 }
 
@@ -1040,7 +1096,11 @@ function updateMotionSpeed(val) {
 
 function toggleShowTrickPath(checked) {
     STATE.showTrickPath = checked;
-    if (!checked) STATE.trickTelestrator = null;
+    if (!checked) {
+        STATE.trickTelestrator = null;
+    } else if (STATE.gameMode === 'trucos' && !STATE.shotInProgress) {
+        refreshTrickTelestrator();
+    }
 }
 
 function toggleDebugLines(checked) {
@@ -1116,7 +1176,9 @@ function drawMasseArcPreview(cue, nx, ny) {
     const sy = STATE.spinY || 0;
     if (elevDeg <= 4 || (Math.abs(sx) <= 0.05 && sy >= -0.1)) return false;
 
-    const previewForce = STATE.isCharging ? powerToForce(Math.max(STATE.power, 0.8)) : 12.0;
+    const previewForce = STATE.trickDemoRunning && STATE.demoPreviewForce
+        ? STATE.demoPreviewForce
+        : (STATE.isCharging ? powerToForce(Math.max(STATE.power, 0.8)) : 12.0);
     const elevF = Math.sin((elevDeg * Math.PI) / 180);
     const initSpeed = previewForce * (1.0 - 0.52 * elevF * elevF);
 
@@ -1588,8 +1650,10 @@ function draw() {
 
         if (showPlayerCue) {
             drawLaserAim(cue, nx, ny);
-        } else if (showAICue && STATE.trickDemoRunning && (STATE.cueElevation || 0) > 4) {
-            drawMasseArcPreview(cue, nx, ny);
+        } else if (showAICue && STATE.trickDemoRunning) {
+            if (!drawMasseArcPreview(cue, nx, ny)) {
+                drawLaserAim(cue, nx, ny);
+            }
         }
 
         ctx.save();
@@ -1637,6 +1701,11 @@ function draw() {
             ctx.fillStyle = elevDeg >= 55 ? '#ff8585' : '#f5d27a';
             ctx.fillText(`📐 ${elevDeg}° MASSÉ`, sx - nx * 24 + 8, sy - ny * 24 + 14);
         }
+        if (STATE.trickDemoRunning && STATE.demoPowerPct > 0) {
+            ctx.font = 'bold 11px Inter, sans-serif';
+            ctx.fillStyle = '#7dff9b';
+            ctx.fillText(`⚡ ${STATE.demoPowerPct}%`, sx - nx * 24 + 8, sy - ny * 24 + (elevDeg > 4 ? 28 : 14));
+        }
 
         ctx.restore();
     }
@@ -1659,6 +1728,92 @@ function draw() {
     draw();
     requestAnimationFrame(loop);
 } */
+
+
+// Lightweight VCR frame history for Trucos & Clases (Pause / Play / Back / Forward)
+STATE.vcrHistory = [];
+STATE.vcrIndex = -1;
+let _vcrFrameCounter = 0;
+
+function captureVcrFrame() {
+    if (STATE.gameMode !== 'trucos' && STATE.gameMode !== 'clases') return;
+    const snap = {
+        balls: STATE.balls.map(b => ({
+            x: b.x, y: b.y, vx: b.vx, vy: b.vy,
+            spinX: b.spinX || 0, spinY: b.spinY || 0, curve: b.curve || 0,
+            masseEnergy: b.masseEnergy || 0, masseAx: b.masseAx || 0, masseAy: b.masseAy || 0
+        })),
+        pins: STATE.pins.map(p => ({
+            x: p.x, y: p.y, standing: p.standing,
+            fallAngle: p.fallAngle || 0, fallDirX: p.fallDirX || 0, fallDirY: p.fallDirY || 0
+        })),
+        shotInProgress: STATE.shotInProgress
+    };
+    if (STATE.vcrIndex >= 0 && STATE.vcrIndex < STATE.vcrHistory.length - 1) {
+        STATE.vcrHistory.length = STATE.vcrIndex + 1;
+    }
+    STATE.vcrHistory.push(snap);
+    if (STATE.vcrHistory.length > 220) STATE.vcrHistory.shift();
+    STATE.vcrIndex = STATE.vcrHistory.length - 1;
+}
+
+function applyVcrFrame(idx) {
+    const snap = STATE.vcrHistory[idx];
+    if (!snap) return;
+    STATE.vcrIndex = idx;
+    snap.balls.forEach((sb, i) => {
+        const b = STATE.balls[i];
+        if (!b) return;
+        b.x = sb.x; b.y = sb.y; b.vx = sb.vx; b.vy = sb.vy;
+        b.spinX = sb.spinX; b.spinY = sb.spinY; b.curve = sb.curve;
+        b.masseEnergy = sb.masseEnergy; b.masseAx = sb.masseAx; b.masseAy = sb.masseAy;
+    });
+    snap.pins.forEach((sp, i) => {
+        const p = STATE.pins[i];
+        if (!p) return;
+        p.x = sp.x; p.y = sp.y; p.standing = sp.standing;
+        p.fallAngle = sp.fallAngle; p.fallDirX = sp.fallDirX; p.fallDirY = sp.fallDirY;
+    });
+    STATE.shotInProgress = snap.shotInProgress;
+}
+
+window.vcrStepBack = function () {
+    if (!STATE.vcrHistory.length) return;
+    STATE.isPaused = true;
+    const target = Math.max(0, (STATE.vcrIndex < 0 ? STATE.vcrHistory.length - 1 : STATE.vcrIndex) - 2);
+    applyVcrFrame(target);
+    setStatus(`⏮ VCR Atrás (${target + 1}/${STATE.vcrHistory.length}) — Pausado`);
+};
+
+window.vcrStepForward = function () {
+    if (STATE.vcrHistory.length && STATE.vcrIndex >= 0 && STATE.vcrIndex < STATE.vcrHistory.length - 1) {
+        STATE.isPaused = true;
+        const target = Math.min(STATE.vcrHistory.length - 1, STATE.vcrIndex + 2);
+        applyVcrFrame(target);
+        setStatus(`⏭ VCR Adelante (${target + 1}/${STATE.vcrHistory.length}) — Pausado`);
+        return;
+    }
+    if (STATE.isPaused && STATE.shotInProgress) {
+        // Advance live physics by 1 crisp step (4 substeps) while staying paused
+        const SUBSTEPS = 4;
+        for (let s = 0; s < SUBSTEPS; s++) {
+            STATE.balls.forEach(b => {
+                b.update(SUBSTEPS);
+                if (b.masseEnergy && b.masseEnergy > 0.01) {
+                    const stepAcc = (b.masseEnergy * 0.017) / SUBSTEPS;
+                    b.vx += b.masseAx * stepAcc;
+                    b.vy += b.masseAy * stepAcc;
+                    b.masseEnergy *= (b.hasCollidedThisTurn && b.hasCollidedThisTurn.size > 0) ? 0.94 : 0.991;
+                    if (b.masseEnergy <= 0.01) b.masseEnergy = 0;
+                }
+            });
+            resolveBallCollisions();
+            checkPinCollisions();
+        }
+        captureVcrFrame();
+        setStatus(`⏭ VCR Paso a paso (${STATE.vcrIndex + 1}/${STATE.vcrHistory.length}) — Pausado`);
+    }
+};
 
 let lastFrameTime = null;
 let substepAccumulator = 0;
@@ -1741,7 +1896,13 @@ function loop(timestamp) {
             checkPinCollisions();
         }
 
+        if (STATE.shotInProgress && (STATE.gameMode === 'trucos' || STATE.gameMode === 'clases')) {
+            _vcrFrameCounter++;
+            if (_vcrFrameCounter % 2 === 0) captureVcrFrame();
+        }
+
         if (STATE.shotInProgress && !isMoving()) {
+            if (STATE.gameMode === 'trucos' || STATE.gameMode === 'clases') captureVcrFrame();
             substepAccumulator = 0;
             finishTurn();
         }
