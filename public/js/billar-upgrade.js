@@ -2192,6 +2192,19 @@
         window.addEventListener('touchstart', blockWhileLocked, true);
         window.addEventListener('keydown', blockWhileLocked, true);
 
+        // Disable mouse/touch as a cue on the canvas in Trucos mode (use Demo / VCR buttons instead)
+        function blockTrucosCanvasCue(e) {
+            if (STATE.gameMode === 'trucos') {
+                STATE.isCharging = false;
+                STATE.isDragging = false;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        }
+        ['mousedown', 'mousemove', 'mouseup', 'pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'click'].forEach(ev => {
+            canvas.addEventListener(ev, blockTrucosCanvasCue, true);
+        });
+
         const gateStyle = document.createElement('style');
         gateStyle.textContent = `
             #bt-start-gate {
@@ -4134,6 +4147,8 @@
             }
         }
 
+        let spicaAnchorFlip = false;
+
         function pickYoungFemaleRssVoice() {
             const allEs = getSpanishVoicesSorted();
             const savedName = charVoices && charVoices.radio;
@@ -4150,21 +4165,29 @@
             );
         }
 
-        function speakFaintRssLine(lineText) {
+        function pickMaleRssVoice() {
+            const allEs = getSpanishVoicesSorted();
+            const manoloVoice = pickVoiceForRole('manolo').voice;
+            const males = allEs.filter(v => !isVoiceFemale(v));
+            const distinct = males.find(v => !manoloVoice || v.name !== manoloVoice.name);
+            return distinct || males[0] || null;
+        }
+
+        function speakFaintRssLine(lineText, useMale) {
             if (!spicaOn || voiceAnnouncementBusy || STATE.isCharging || !('speechSynthesis' in window)) return;
             const cleaned = stripOutletPrefix(lineText);
             if (!cleaned) return;
             try {
                 if (window.speechSynthesis.speaking) return;
                 if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-                const v = pickYoungFemaleRssVoice();
+                if (spicaHumLevel <= 0.01) return;
+                const v = useMale ? pickMaleRssVoice() : pickYoungFemaleRssVoice();
                 const u = new SpeechSynthesisUtterance(cleaned);
                 u.lang = v ? v.lang : 'es-UY';
                 if (v) u.voice = v;
-                if (spicaHumLevel <= 0.01) return;
                 u.volume = Math.max(0.01, Math.min(0.14, spicaHumLevel * 0.14));
-                u.rate = 1.02;
-                u.pitch = v ? 1.18 : 1.24;
+                u.rate = useMale ? 0.98 : 1.02;
+                u.pitch = useMale ? (v ? 0.92 : 0.78) : (v ? 1.18 : 1.24);
                 window.speechSynthesis.speak(u);
             } catch (e) {}
         }
@@ -4213,8 +4236,10 @@
                     const line = items[idx];
                     spicaRssIndex++;
                     lastRssReadAt = Date.now();
-                    setSpicaRssBox(`📰 RSS ${idx + 1}/${items.length}`, line, false);
-                    speakFaintRssLine(line);
+                    const useMale = spicaAnchorFlip;
+                    spicaAnchorFlip = !spicaAnchorFlip;
+                    setSpicaRssBox(`📰 RSS ${idx + 1}/${items.length} ${useMale ? '👨' : '👩'}`, line, false);
+                    speakFaintRssLine(line, useMale);
                 }
                 return;
             }
@@ -4232,15 +4257,15 @@
         function scheduleNextSpicaSnippet(initialDelayMs) {
             if (!spicaOn) return;
             if (spicaTimer) clearTimeout(spicaTimer);
-            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (30000 + Math.random() * 18000);
+            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (14000 + Math.random() * 4000);
             spicaTimer = setTimeout(async () => {
                 if (!spicaOn) return;
                 if (isTableIdleForRss()) {
                     await playSpicaFootballSnippet(false);
                     if (spicaOn) scheduleNextSpicaSnippet();
                 } else {
-                    // Balls are rolling or Mateo is speaking — wait until idle
-                    scheduleNextSpicaSnippet(3500);
+                    // Balls are rolling or Mateo is speaking — retry shortly
+                    scheduleNextSpicaSnippet(2000);
                 }
             }, delayMs);
         }
@@ -4248,12 +4273,12 @@
         // Trigger RSS reading right after Mateo finishes speaking (balls stopped, low CPU)
         window._onMateoFinishedForRss = function () {
             if (!spicaOn || spicaSourceMode !== 'rss') return;
-            if (Date.now() - lastRssReadAt < 25000) return;
+            if (Date.now() - lastRssReadAt < 12000) return;
             setTimeout(() => {
                 if (isTableIdleForRss()) {
                     playSpicaFootballSnippet(false);
                 }
-            }, 900);
+            }, 700);
         };
 
         function refreshSpicaSrcBtn() {
@@ -4287,27 +4312,12 @@
             e.stopPropagation();
             spicaOn = !spicaOn;
             localStorage.setItem('bt_spica_on', spicaOn ? '1' : '0');
-            const spicaRssBoxEl = document.getElementById('bt-spica-rss-box');
-        if (spicaRssBoxEl) {
-            spicaRssBoxEl.addEventListener('click', async (e) => {
-                e.stopPropagation();
-                if (!spicaOn || spicaSourceMode !== 'rss') return;
-                const items = await fetchUruguayanRssHeadlines(true);
-                if (spicaOn && items && items.length) {
-                    const idx = spicaRssIndex % items.length;
-                    const line = items[idx];
-                    spicaRssIndex++;
-                    setSpicaRssBox(`📰 RSS ${idx + 1}/${items.length}`, line, false);
-                    speakFaintRssLine(line);
-                }
-            });
-        }
-        refreshSpicaUI();
+            refreshSpicaUI();
             if (spicaOn) {
                 playSpicaTuneClick();
                 startSpicaBed();
-                playSpicaFootballSnippet();
-                scheduleNextSpicaSnippet(28000);
+                playSpicaFootballSnippet(true);
+                scheduleNextSpicaSnippet(15000);
                 if (typeof setStatus === 'function') {
                     setStatus((spicaSourceMode === 'rss' && !IS_FILE_PROTOCOL)
                         ? '📻 Radio Spica RSS prendida bajito — leyendo titulares de Uruguay.'
@@ -4322,6 +4332,26 @@
         }
         spicaEl.addEventListener('click', toggleSpicaRadio);
         spicaStatusEl.addEventListener('click', toggleSpicaRadio);
+
+        const spicaRssBoxEl = document.getElementById('bt-spica-rss-box');
+        if (spicaRssBoxEl) {
+            spicaRssBoxEl.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                if (!spicaOn || spicaSourceMode !== 'rss') return;
+                const items = await fetchUruguayanRssHeadlines(true);
+                if (spicaOn && items && items.length) {
+                    const idx = spicaRssIndex % items.length;
+                    const line = items[idx];
+                    spicaRssIndex++;
+                    lastRssReadAt = Date.now();
+                    const useMale = spicaAnchorFlip;
+                    spicaAnchorFlip = !spicaAnchorFlip;
+                    setSpicaRssBox(`📰 RSS ${idx + 1}/${items.length} ${useMale ? '👨' : '👩'}`, line, false);
+                    speakFaintRssLine(line, useMale);
+                }
+            });
+        }
+
         const spicaSrcBtn = document.getElementById('bt-spica-src-btn');
         if (spicaSrcBtn) {
             spicaSrcBtn.addEventListener('click', (e) => {
@@ -4333,8 +4363,8 @@
                     stopSpicaBed();
                     playSpicaTuneClick();
                     startSpicaBed();
-                    playSpicaFootballSnippet();
-                    scheduleNextSpicaSnippet(28000);
+                    playSpicaFootballSnippet(true);
+                    scheduleNextSpicaSnippet(15000);
                 }
             });
         }
