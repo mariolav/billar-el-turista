@@ -4622,10 +4622,13 @@
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                gap: 4px;
+                gap: 3px;
+                width: 100%;
+                box-sizing: border-box;
+                overflow: hidden;
             }
             #bt-tv-power-btn {
-                padding: 2px 7px;
+                padding: 2px 6px;
                 font-size: 9px;
                 font-weight: 800;
                 border-radius: 4px;
@@ -4690,7 +4693,7 @@
                 transition: width 0.15s linear;
             }
             #bt-tv-vol-slider {
-                width: 62px !important;
+                width: 48px !important; max-width: 48px !important; min-width: 0 !important;
                 height: 8px;
                 accent-color: #f5d27a;
                 cursor: pointer;
@@ -4738,7 +4741,7 @@
                 </div>
                 <div class="bt-tv-controls">
                     <div style="display:flex;align-items:center;gap:4px;">
-                        <button type="button" id="bt-tv-power-btn">📺 TV OFF</button>
+                        <button type="button" id="bt-tv-power-btn">OFF</button>
                         <button type="button" id="bt-tv-fav-btn" title="Agregar o quitar de Favoritos">☆</button>
                         <button type="button" id="bt-tv-scan-btn" title="Sintonizador OTA: escanear canales y ocultar los que no funcionan">📡</button>
                         <button type="button" id="bt-tv-unblock-btn" title="Restaurar canales ocultos/bloqueados" style="display:none;padding:2px 5px;font-size:10px;line-height:1;border-radius:4px;border:1px solid rgba(201,161,74,0.45);background:#2b170b;color:#c8b596;cursor:pointer;">↺</button>
@@ -4810,106 +4813,7 @@
             } else {
                 tvChanSel.innerHTML = '<option value="">Sin canales disponibles</option>';
             }
-            async function probeTvChannelUrl(url) {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 3500);
-            try {
-                const resp = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store', signal: ctrl.signal });
-                if (!resp.ok) {
-                    clearTimeout(timer);
-                    return false;
-                }
-                if (/\.m3u8(\?|$)/i.test(url)) {
-                    const txt = await resp.text();
-                    clearTimeout(timer);
-                    return txt.includes('#EXTM3U');
-                }
-                clearTimeout(timer);
-                return true;
-            } catch (e) {
-                clearTimeout(timer);
-                return false;
-            }
-        }
-
-        async function runTvAutoScan() {
-            if (tvScanning) {
-                tvScanAbort = true;
-                return;
-            }
-            if (!tvOn) return;
-            const list = await loadUruguayM3uChannels();
-            if (!list.length) return;
-
-            tvScanning = true;
-            tvScanAbort = false;
-            stopTvStream();
-            tvBlockedUrls.clear();
-
-            if (tvScanBtn) {
-                tvScanBtn.classList.add('scanning');
-                tvScanBtn.textContent = '⏹';
-                tvScanBtn.title = 'Detener sintonización';
-            }
-            if (tvScanBarWrap) tvScanBarWrap.style.display = 'block';
-            if (tvScanBarFill) tvScanBarFill.style.width = '0%';
-
-            const total = list.length;
-            let checked = 0;
-            let okCount = 0;
-            const CONCURRENCY = 6;
-            let cursor = 0;
-
-            const worker = async () => {
-                while (cursor < total && !tvScanAbort && tvOn) {
-                    const idx = cursor++;
-                    const ch = list[idx];
-                    const ok = await probeTvChannelUrl(ch.url);
-                    if (tvScanAbort || !tvOn) break;
-                    checked++;
-                    if (ok) {
-                        okCount++;
-                    } else {
-                        tvBlockedUrls.add(ch.url);
-                    }
-                    const pct = Math.round((checked / total) * 100);
-                    if (tvScanBarFill) tvScanBarFill.style.width = pct + '%';
-                    if (tvStatusMsg) tvStatusMsg.textContent = `📡 Sintonizando ${checked}/${total} (OK: ${okCount})`;
-                }
-            };
-
-            await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
-
-            tvScanning = false;
-            saveTvBlocked();
-            renderTvChannelDropdown();
-
-            if (tvScanBtn) {
-                tvScanBtn.classList.remove('scanning');
-                tvScanBtn.textContent = '📡';
-                tvScanBtn.title = 'Sintonizador OTA: escanear canales y ocultar los que no funcionan';
-            }
-            if (tvScanBarWrap) tvScanBarWrap.style.display = 'none';
-
-            if (!tvOn) return;
-            if (tvScanAbort) {
-                if (tvStatusMsg) tvStatusMsg.textContent = `⏹ Escaneo detenido (${okCount} OK)`;
-            } else {
-                if (tvStatusMsg) tvStatusMsg.textContent = `✅ Sintonizados: ${okCount} canales OK`;
-            }
-            if (tvSelectedUrl) {
-                playTvChannel(tvSelectedUrl);
-            }
-        }
-
-        if (tvScanBtn) {
-            tvScanBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                runTvAutoScan();
-            });
-        }
-
-        if (tvUnblockBtn) {
+            if (tvUnblockBtn) {
                 const blkCount = tvBlockedUrls.size;
                 tvUnblockBtn.style.display = (tvOn && blkCount > 0) ? 'inline-block' : 'none';
                 tvUnblockBtn.title = `Restaurar ${blkCount} canal(es) ocultos por bloqueo/offline`;
@@ -5047,7 +4951,7 @@
 
         function refreshTvUI() {
             tvWrap.classList.toggle('tv-on', tvOn);
-            if (tvPowerBtn) tvPowerBtn.textContent = tvOn ? '📺 TV ON' : '📺 TV OFF';
+            if (tvPowerBtn) tvPowerBtn.textContent = tvOn ? 'ON' : 'OFF';
         }
 
         window.btTurnOffVintageTv = function () {
@@ -5088,6 +4992,107 @@
                 if (tvVideo) tvVideo.volume = Math.max(0, Math.min(0.45, tvVol * 0.45));
             });
         }
+
+        async function probeTvChannelUrl(url) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 3500);
+            try {
+                const resp = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store', signal: ctrl.signal });
+                if (!resp.ok) {
+                    clearTimeout(timer);
+                    return false;
+                }
+                if (/\.m3u8(\?|$)/i.test(url)) {
+                    const txt = await resp.text();
+                    clearTimeout(timer);
+                    return txt.includes('#EXTM3U');
+                }
+                clearTimeout(timer);
+                return true;
+            } catch (e) {
+                clearTimeout(timer);
+                return false;
+            }
+        }
+
+        async function runTvAutoScan() {
+            if (tvScanning) {
+                tvScanAbort = true;
+                return;
+            }
+            if (!tvOn) return;
+            const list = await loadUruguayM3uChannels();
+            if (!list.length) return;
+
+            tvScanning = true;
+            tvScanAbort = false;
+            stopTvStream();
+            tvBlockedUrls.clear();
+
+            if (tvScanBtn) {
+                tvScanBtn.classList.add('scanning');
+                tvScanBtn.textContent = '⏹';
+                tvScanBtn.title = 'Detener sintonización';
+            }
+            if (tvScanBarWrap) tvScanBarWrap.style.display = 'block';
+            if (tvScanBarFill) tvScanBarFill.style.width = '0%';
+
+            const total = list.length;
+            let checked = 0;
+            let okCount = 0;
+            const CONCURRENCY = 6;
+            let cursor = 0;
+
+            const worker = async () => {
+                while (cursor < total && !tvScanAbort && tvOn) {
+                    const idx = cursor++;
+                    const ch = list[idx];
+                    const ok = await probeTvChannelUrl(ch.url);
+                    if (tvScanAbort || !tvOn) break;
+                    checked++;
+                    if (ok) {
+                        okCount++;
+                    } else {
+                        tvBlockedUrls.add(ch.url);
+                    }
+                    const pct = Math.round((checked / total) * 100);
+                    if (tvScanBarFill) tvScanBarFill.style.width = pct + '%';
+                    if (tvStatusMsg) tvStatusMsg.textContent = `📡 Sintonizando ${checked}/${total} (OK: ${okCount})`;
+                }
+            };
+
+            await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+
+            tvScanning = false;
+            saveTvBlocked();
+            renderTvChannelDropdown();
+
+            if (tvScanBtn) {
+                tvScanBtn.classList.remove('scanning');
+                tvScanBtn.textContent = '📡';
+                tvScanBtn.title = 'Sintonizador OTA: escanear canales y ocultar los que no funcionan';
+            }
+            if (tvScanBarWrap) tvScanBarWrap.style.display = 'none';
+
+            if (!tvOn) return;
+            if (tvScanAbort) {
+                if (tvStatusMsg) tvStatusMsg.textContent = `⏹ Escaneo detenido (${okCount} OK)`;
+            } else {
+                if (tvStatusMsg) tvStatusMsg.textContent = `✅ Sintonizados: ${okCount} canales OK`;
+            }
+            if (tvSelectedUrl) {
+                playTvChannel(tvSelectedUrl);
+            }
+        }
+
+        if (tvScanBtn) {
+            tvScanBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                runTvAutoScan();
+            });
+        }
+
+
 
         if (tvUnblockBtn) {
             tvUnblockBtn.addEventListener('click', (e) => {
