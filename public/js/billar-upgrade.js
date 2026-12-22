@@ -3715,21 +3715,25 @@
         let spicaRssIndex = 0;
         let spicaRssFetchedAt = 0;
         let spicaRssBackoffUntil = 0;
-        let spicaSourceMode = localStorage.getItem('bt_spica_source') || 'rss'; // 'rss' | 'voz'
-        let spicaStationId = localStorage.getItem('bt_spica_station') || 'carve';
+        let spicaSourceMode = localStorage.getItem('bt_spica_source') || 'voz'; // 'voz' | 'rss'
         let spicaLiveAudio = null;
 
         const SPICA_STATIONS = [
+            { id: 'clarin580',   name: '🎵 Radio Clarín 580',   url: 'https://radioclarin-zikoxweb.radioca.st/stream' },
             { id: 'uruguay1050', name: '📻 Radio Uruguay 1050', url: 'https://radios.iwstreaming.uy/8036/stream' },
             { id: 'clasica650',  name: '🎻 Radio Clásica 650',  url: 'https://radios.iwstreaming.uy/8032/stream' },
             { id: 'sarandi690',  name: '📻 Radio Sarandí 690',  url: 'https://radiolatina.live:10977/sarandi' },
             { id: 'carve',       name: '📻 Radio Carve 850',    url: 'https://icecast21.innovanexo.com:9000/radiocarve850.mp3' },
             { id: 'sport890',    name: '⚽ Sport 890',          url: 'https://radiolatina.live:10976/sport' },
-            { id: 'montecarlo',  name: '📻 Monte Carlo CX20',   url: 'https://streamingcasazorrilla.innovanexo.com/montecarlo.mp3' },
             { id: 'delsol',      name: '☀️ DelSol FM',          url: 'https://delsol-1.nty.uy/?type=http&nocache=2780&dbl=0' },
-            { id: 'oceano',      name: '🌊 Océano FM',          url: 'https://oceano-2.nty.uy/' },
-            { id: 'clips',       name: '🎙️ Clips Locales',      url: '' }
+            { id: 'oceano',      name: '🌊 Océano FM',          url: 'https://oceano-2.nty.uy/' }
         ];
+
+        let spicaStationId = localStorage.getItem('bt_spica_station') || 'clarin580';
+        if (!SPICA_STATIONS.some(s => s.id === spicaStationId)) {
+            spicaStationId = SPICA_STATIONS[0].id;
+            localStorage.setItem('bt_spica_station', spicaStationId);
+        }
 
         const IS_FILE_PROTOCOL = (window.location && window.location.protocol === 'file:');
         const SPICA_RSS_FEEDS = [
@@ -4006,11 +4010,8 @@
             if (spicaBedGain && barAudioCtx) {
                 spicaBedGain.gain.setTargetAtTime(spicaHumLevel * 0.015, barAudioCtx.currentTime, 0.05);
             }
-            if (activeAmbientAudio && activeAmbientAudio._isSpicaClip) {
-                activeAmbientAudio.volume = Math.max(0, Math.min(0.14, spicaHumLevel * 0.14));
-            }
             if (spicaLiveAudio) {
-                spicaLiveAudio.volume = Math.max(0, Math.min(0.45, spicaHumLevel * 0.45));
+                spicaLiveAudio.volume = Math.max(0, Math.min(0.25, spicaHumLevel * 0.25));
             }
             if (spicaHumLevel <= 0.01 && 'speechSynthesis' in window) {
                 try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -4095,6 +4096,10 @@
             if (spicaTimer) { clearTimeout(spicaTimer); spicaTimer = null; }
             if ('speechSynthesis' in window) {
                 try { window.speechSynthesis.cancel(); } catch (e) {}
+            }
+            if (spicaLiveAudio) {
+                try { spicaLiveAudio.pause(); spicaLiveAudio.src = ''; } catch (e) {}
+                spicaLiveAudio = null;
             }
             if (activeAmbientAudio) {
                 try { activeAmbientAudio.pause(); activeAmbientAudio.currentTime = 0; } catch (e) {}
@@ -4212,19 +4217,6 @@
             } catch (e) {}
         }
 
-        const SPICA_MALE_CLIPS = [
-            'spica_gol_penarol',
-            'spica_gol_uruguay',
-            'spica_penarol_1',
-            'spica_penarol_2',
-            'spica_penarol_3',
-            'spica_uruguay_1',
-            'spica_uruguay_2',
-            'spica_brasil',
-            'spica_argentina',
-            'spica_atajada'
-        ];
-
         let lastRssReadAt = 0;
 
         function isTableIdleForRss() {
@@ -4242,11 +4234,11 @@
             if (!spicaOn) return;
             if (!forceNow && !isTableIdleForRss()) return;
 
-            // Strict separation: when in RSS mode, NEVER play VOZ radio clips
+            // Strict separation: when in RSS mode, stop any live radio stream
             if (spicaSourceMode === 'rss') {
-                if (activeAmbientAudio && activeAmbientAudio._isSpicaClip) {
-                    try { activeAmbientAudio.pause(); activeAmbientAudio.currentTime = 0; } catch (e) {}
-                    activeAmbientAudio = null;
+                if (spicaLiveAudio) {
+                    try { spicaLiveAudio.pause(); spicaLiveAudio.src = ''; } catch (e) {}
+                    spicaLiveAudio = null;
                 }
                 const items = await fetchUruguayanRssHeadlines(false);
                 if (!spicaOn || spicaSourceMode !== 'rss') return;
@@ -4269,14 +4261,7 @@
             const st = SPICA_STATIONS.find(s => s.id === spicaStationId) || SPICA_STATIONS[0];
             if (st && st.url) {
                 startSpicaLiveStation(st);
-                return;
             }
-            if (spicaHumLevel <= 0.01) return;
-            const clip = SPICA_MALE_CLIPS[spicaRssIndex % SPICA_MALE_CLIPS.length];
-            spicaRssIndex++;
-            const vol = Math.max(0.01, Math.min(0.14, spicaHumLevel * 0.14));
-            playAmbientClip(clip, vol, null, null);
-            if (activeAmbientAudio) activeAmbientAudio._isSpicaClip = true;
         }
 
         function scheduleNextSpicaSnippet(initialDelayMs) {
@@ -4321,7 +4306,7 @@
                 spicaLiveAudio = null;
             }
             const audio = new Audio(st.url);
-            audio.volume = Math.max(0, Math.min(0.45, spicaHumLevel * 0.45));
+            audio.volume = Math.max(0, Math.min(0.25, spicaHumLevel * 0.25));
             audio._stationId = st.id;
             spicaLiveAudio = audio;
             if (typeof setStatus === 'function') setStatus(`📻 Sintonizando ${st.name}...`);
