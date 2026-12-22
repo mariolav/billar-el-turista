@@ -638,18 +638,29 @@
 
                 let prizeNote = '';
                 const vueltaWrap = document.getElementById('bt-winner-vuelta-wrap');
+                const isPurseMatch = (window.BT_STAKES_MODE || 'purse') === 'purse';
                 if (winnerTurn === 'player') {
-                    const margin = pScore - aScore;
-                    const isBigWin = (STATE.gameMode === 'casin' && margin >= 15) || (STATE.gameMode === 'carambola' && margin >= 5);
-                    const prize = isBigWin ? 25.00 : 15.00;
-                    if (typeof window.addBarPesos === 'function') window.addBarPesos(prize);
-                    prizeNote = isBigWin
-                        ? `
-💵 ¡Gran victoria! Ganaste $${prize.toFixed(2)} pesos — ¡ideal para mandar la vuelta!`
-                        : `
-💵 Ganaste $${prize.toFixed(2)} pesos para gastar en el bar.`;
-                    if (vueltaWrap) vueltaWrap.style.display = 'block';
+                    if (isPurseMatch) {
+                        const margin = pScore - aScore;
+                        const isBigWin = (STATE.gameMode === 'casin' && margin >= 15) || (STATE.gameMode === 'carambola' && margin >= 5);
+                        const prize = isBigWin ? 25.00 : 15.00;
+                        if (typeof window.addBarPesos === 'function') window.addBarPesos(prize);
+                        prizeNote = isBigWin
+                            ? `
+💰 ¡GRAN POZO! Ganaste $${prize.toFixed(2)} pesos — ¡ideal para mandar la vuelta!`
+                            : `
+💰 ¡POZO GANADO! Sumaste $${prize.toFixed(2)} pesos para gastar en el bar.`;
+                        if (vueltaWrap) vueltaWrap.style.display = 'block';
+                    } else {
+                        prizeNote = `
+🤝 Partida Amateur (sin pozo). ¡Cambiá a "Por Plata" para jugar por el pozo!`;
+                        if (vueltaWrap) vueltaWrap.style.display = 'none';
+                    }
                 } else {
+                    if (isPurseMatch) {
+                        prizeNote = `
+💰 Pozo perdido contra la crema del bar.`;
+                    }
                     if (vueltaWrap) vueltaWrap.style.display = 'none';
                 }
 
@@ -2510,6 +2521,7 @@
 
         function startNewMatchBySetting() {
             if (STATE.gameMode !== 'carambola' && STATE.gameMode !== 'casin') return;
+            if (typeof maybeBarmanChallengeInAmateur === 'function') maybeBarmanChallengeInAmateur();
             if (startMode === 'arrime') {
                 startArrime();
             } else {
@@ -3102,7 +3114,8 @@
         }
 
         function callMozoForOrder(items, isVuelta) {
-            const barman = Math.random() < 0.5 ? 'Toto' : 'Julio';
+            const aiLow = (STATE.aiName || '').trim().toLowerCase();
+            const barman = aiLow === 'toto' ? 'Julio' : (aiLow === 'julio' ? 'Toto' : (Math.random() < 0.5 ? 'Toto' : 'Julio'));
             const spokenList = items.map(i => i.spoken);
             const joined = spokenList.length > 1
                 ? spokenList.slice(0, -1).join(', ') + ' y ' + spokenList[spokenList.length - 1]
@@ -3240,7 +3253,210 @@
             }
         });
 
+
+        // =========================================================
+        // 15. PURSE ("POR PLATA") vs AMATEUR SIGN + OPPONENT TIERS
+        //     - Amateur: opponents capped at User Level + 5; Toto & Julio occasionally step out from the bar to show off
+        //     - Por Plata: play against the cream of the crop for a visible $15 / $25 Purse
+        // =========================================================
+        let stakesMode = localStorage.getItem('bt_stakes_mode') || 'purse'; // 'purse' | 'amateur'
+        window.BT_STAKES_MODE = stakesMode;
+
+        const BAR_STAFF_NAMES = new Set(['toto', 'julio']);
+
+        function getCurrentPlayerSkill() {
+            if (!Array.isArray(STATE.opponents)) return 50;
+            const pName = (STATE.playerName || '').trim().toLowerCase();
+            const found = STATE.opponents.find(p => (p.name || '').trim().toLowerCase() === pName);
+            return found ? found.skill : 50;
+        }
+
+        // Visible Vintage Chalkboard Sign for Purse / Amateur status
+        const stakesSignStyle = document.createElement('style');
+        stakesSignStyle.textContent = `
+            #bt-stakes-sign {
+                position: fixed;
+                top: 78px;
+                right: 16px;
+                z-index: 952;
+                cursor: pointer;
+                padding: 5px 12px;
+                border-radius: 8px;
+                font-family: Inter, system-ui, -apple-system, sans-serif;
+                text-align: center;
+                user-select: none;
+                transition: transform 0.12s ease, box-shadow 0.15s ease;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+            }
+            #bt-stakes-sign:hover { transform: scale(1.03); }
+            #bt-stakes-sign.mode-purse {
+                background: linear-gradient(180deg, #3b2408 0%, #1c1003 100%);
+                border: 1.5px solid #f5d27a;
+                color: #fce7b2;
+                box-shadow: 0 0 14px rgba(245, 210, 122, 0.35), 0 4px 14px rgba(0, 0, 0, 0.7);
+            }
+            #bt-stakes-sign.mode-amateur {
+                background: linear-gradient(180deg, #1b2e24 0%, #0e1913 100%);
+                border: 1.5px solid #6ec295;
+                color: #d8f5e5;
+            }
+            .bt-stakes-title {
+                font-size: 11.5px;
+                font-weight: 800;
+                letter-spacing: 0.5px;
+                text-transform: uppercase;
+            }
+            .bt-stakes-sub {
+                font-size: 10px;
+                opacity: 0.9;
+                margin-top: 1px;
+            }
+        `;
+        document.head.appendChild(stakesSignStyle);
+
+        const stakesSign = document.createElement('div');
+        stakesSign.id = 'bt-stakes-sign';
+        stakesSign.title = 'Clic para cambiar entre Por Plata (Pozo) y Amateur (Amistoso)';
+        document.body.appendChild(stakesSign);
+
+        function positionStakesSign() {
+            const header = document.querySelector('header');
+            if (header) {
+                const bottom = Math.ceil(header.getBoundingClientRect().bottom);
+                stakesSign.style.top = Math.max(72, bottom + 6) + 'px';
+            }
+        }
+        positionStakesSign();
+        setTimeout(positionStakesSign, 250);
+        window.addEventListener('resize', positionStakesSign);
+        document.addEventListener('fullscreenchange', () => setTimeout(positionStakesSign, 120));
+
+        const stakesBtn = document.createElement('button');
+        stakesBtn.id = 'btn-stakes-mode';
+        stakesBtn.type = 'button';
+        stakesBtn.className = 'btn-mode';
+
+        function refreshStakesUI() {
+            window.BT_STAKES_MODE = stakesMode;
+            const isMatchMode = STATE.gameMode === 'carambola' || STATE.gameMode === 'casin';
+            stakesSign.style.display = isMatchMode ? 'block' : 'none';
+            const uSkill = getCurrentPlayerSkill();
+
+            if (stakesMode === 'purse') {
+                stakesSign.className = 'mode-purse';
+                stakesSign.innerHTML = `
+                    <div class="bt-stakes-title">💰 POR PLATA — POZO $15 / $25</div>
+                    <div class="bt-stakes-sub">Contra la crema del bar (clic para cambiar)</div>
+                `;
+                stakesBtn.textContent = '💰 Por Plata';
+                stakesBtn.title = 'Jugando por el Pozo ($15 / $25) contra los mejores. Clic para cambiar a Amateur.';
+            } else {
+                stakesSign.className = 'mode-amateur';
+                stakesSign.innerHTML = `
+                    <div class="bt-stakes-title">🤝 AMATEUR (Sin Pozo)</div>
+                    <div class="bt-stakes-sub">Rival máx. ${Math.min(100, uSkill + 5)}% • Toto/Julio a veces juegan</div>
+                `;
+                stakesBtn.textContent = '🤝 Amateur';
+                stakesBtn.title = 'Jugando Amateur (hasta tu nivel + 5%). Clic para cambiar a Por Plata.';
+            }
+        }
+
+        // Wrap populateOpponentSelect to enforce Amateur (<= user + 5 + Toto/Julio) vs Por Plata (Cream of the Crop)
+        if (typeof window.populateOpponentSelect === 'function' && !window.populateOpponentSelect._stakesWrapped) {
+            const origPopOpp = window.populateOpponentSelect;
+            window.populateOpponentSelect = function () {
+                const sel = document.getElementById('opponent-select');
+                if (!sel || !Array.isArray(STATE.opponents)) {
+                    return origPopOpp.apply(this, arguments);
+                }
+
+                const pLow = (STATE.playerName || '').trim().toLowerCase();
+                const uSkill = getCurrentPlayerSkill();
+                const maxAmateurSkill = Math.min(100, uSkill + 5);
+
+                // Base opponents excluding current player
+                const regulars = STATE.opponents.filter(p =>
+                    (p.name || '').trim().toLowerCase() !== pLow &&
+                    !BAR_STAFF_NAMES.has((p.name || '').trim().toLowerCase())
+                );
+
+                let pool = [];
+                if (stakesMode === 'purse') {
+                    // Cream of the crop: skill >= 75%, or top 3 strongest regulars
+                    const crop = regulars.filter(p => p.skill >= 75).sort((a, b) => b.skill - a.skill);
+                    pool = crop.length >= 2
+                        ? crop
+                        : regulars.slice().sort((a, b) => b.skill - a.skill).slice(0, 3);
+                } else {
+                    // Amateur: regulars <= userSkill + 5 (if none, take closest ones capped at userSkill + 5)
+                    const matching = regulars.filter(p => p.skill <= maxAmateurSkill);
+                    const baseList = matching.length
+                        ? matching
+                        : regulars.slice().sort((a, b) => a.skill - b.skill).slice(0, 3);
+                    pool = baseList.map(p => ({
+                        name: p.name,
+                        skill: Math.min(p.skill, maxAmateurSkill),
+                        tag: ''
+                    }));
+                    // Add Toto & Julio as occasional bar-staff challengers in Amateur mode (capped at userSkill + 5)
+                    const staffSkill = Math.min(maxAmateurSkill, Math.max(40, uSkill + 2));
+                    pool.push({ name: 'Toto', skill: staffSkill, tag: ' ☕Barra' });
+                    pool.push({ name: 'Julio', skill: staffSkill, tag: ' ☕Barra' });
+                }
+
+                if (!pool.some(p => p.name === STATE.aiName) && pool.length > 0) {
+                    STATE.aiName = pool[0].name;
+                }
+
+                sel.innerHTML = pool
+                    .map(p => `<option value="${p.name}">Vs: ${p.name} (${p.skill}%${p.tag || ''})</option>`)
+                    .join('');
+                sel.value = STATE.aiName;
+                refreshStakesUI();
+            };
+            window.populateOpponentSelect._stakesWrapped = true;
+        }
+
+        // In Amateur mode, Toto or Julio occasionally steps out from behind the bar to show off
+        function maybeBarmanChallengeInAmateur() {
+            if (stakesMode !== 'amateur') return;
+            if (Math.random() < 0.30) {
+                const who = Math.random() < 0.5 ? 'Toto' : 'Julio';
+                STATE.aiName = who;
+                if (typeof populateOpponentSelect === 'function') populateOpponentSelect();
+                if (typeof updateUI === 'function') updateUI();
+                if (typeof setStatus === 'function') {
+                    setStatus(`🍺 ¡${who} dejó la barra un rato para jugar una amateur y lucirse!`);
+                }
+            }
+        }
+
+        function toggleStakesMode() {
+            stakesMode = stakesMode === 'purse' ? 'amateur' : 'purse';
+            localStorage.setItem('bt_stakes_mode', stakesMode);
+            if (typeof populateOpponentSelect === 'function') populateOpponentSelect();
+            if (stakesMode === 'amateur') maybeBarmanChallengeInAmateur();
+            if (typeof updateUI === 'function') updateUI();
+            refreshStakesUI();
+            if (typeof setStatus === 'function') {
+                setStatus(stakesMode === 'purse'
+                    ? '💰 Modo POR PLATA: jugás por el pozo ($15 / $25) contra la crema del bar.'
+                    : `🤝 Modo AMATEUR: rivales hasta tu nivel + 5% (sin pozo). ¡A veces se suman Toto o Julio!`);
+            }
+        }
+
+        stakesSign.addEventListener('click', toggleStakesMode);
+        stakesBtn.addEventListener('click', toggleStakesMode);
+
+        // Refresh stakes sign & opponent pool on startup and mode changes
+        setTimeout(() => {
+            if (typeof populateOpponentSelect === 'function') populateOpponentSelect();
+            refreshStakesUI();
+        }, 250);
+        setInterval(refreshStakesUI, 600);
+
         if (vcrGroup) {
+            vcrGroup.appendChild(stakesBtn);
             vcrGroup.appendChild(barSoundBtn);
             vcrGroup.appendChild(barMenuBtn);
             vcrGroup.appendChild(startModeBtn);
