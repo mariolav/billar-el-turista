@@ -1488,7 +1488,7 @@
         vcrBarStyle.textContent = `
             #bt-practice-vcr {
                 position: fixed;
-                bottom: 56px;
+                bottom: 92px;
                 left: 50%;
                 transform: translateX(-50%);
                 z-index: 965;
@@ -1594,6 +1594,16 @@
             </div>
         `;
         document.body.appendChild(practiceVcr);
+
+        function positionPracticeVcr() {
+            const footer = document.querySelector('footer, .footer-grid, .footer-box');
+            const footerH = footer ? Math.ceil(footer.getBoundingClientRect().height) : 64;
+            practiceVcr.style.bottom = Math.max(82, footerH + 14) + 'px';
+        }
+        positionPracticeVcr();
+        setTimeout(positionPracticeVcr, 250);
+        window.addEventListener('resize', positionPracticeVcr);
+        document.addEventListener('fullscreenchange', () => setTimeout(positionPracticeVcr, 120));
 
         const vcrRetryBtn = document.getElementById('bt-vcr-retry');
         const vcrDemoBtn = document.getElementById('bt-vcr-demo');
