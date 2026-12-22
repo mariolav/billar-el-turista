@@ -1,1 +1,1 @@
-﻿window.APP_VERSION = '0.2.0.25';
+﻿window.APP_VERSION = '0.2.0.26';
