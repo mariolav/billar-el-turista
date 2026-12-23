@@ -6413,6 +6413,8 @@
 
             /* Rock-solid Phone Landscape Layout (applied via html.bt-phone-landscape) */
             html.bt-phone-landscape header {
+                position: relative !important;
+                z-index: 1220 !important;
                 flex-wrap: nowrap !important;
                 overflow-x: auto !important;
                 overflow-y: hidden !important;
@@ -6423,6 +6425,27 @@
                 padding: 2px 6px !important;
                 gap: 4px !important;
                 align-items: center !important;
+            }
+            #bt-wake-fs-btn {
+                position: fixed !important;
+                top: 38px !important;
+                left: 50% !important;
+                transform: translateX(-50%) !important;
+                z-index: 2900 !important;
+                display: none;
+                align-items: center;
+                gap: 6px;
+                padding: 6px 14px;
+                border-radius: 999px;
+                background: linear-gradient(180deg, #f1cf68 0%, #c4972a 100%);
+                color: #170c05;
+                border: 2px solid #fff0b8;
+                font-family: Inter, system-ui, sans-serif;
+                font-size: 12px;
+                font-weight: 900;
+                box-shadow: 0 4px 18px rgba(0, 0, 0, 0.85);
+                cursor: pointer;
+                white-space: nowrap;
             }
             html.bt-phone-landscape .header-title {
                 display: none !important;
@@ -6572,6 +6595,54 @@
             setTimeout(resizeCanvasDisplay, 120);
         }
 
+        // Floating Fullscreen button when phone wakes up / rotates out of fullscreen
+        // + auto-re-enter fullscreen on the very next tap (browsers require a user tap for requestFullscreen)
+        const wakeFsBtn = document.createElement('button');
+        wakeFsBtn.id = 'bt-wake-fs-btn';
+        wakeFsBtn.type = 'button';
+        wakeFsBtn.textContent = '⛶ Tocar para Pantalla Completa';
+        document.body.appendChild(wakeFsBtn);
+
+        let wantAutoFsOnTap = false;
+
+        function tryEnterPhoneFullscreen() {
+            const el = document.documentElement;
+            if (!document.fullscreenElement && el.requestFullscreen) {
+                el.requestFullscreen().then(() => {
+                    wantAutoFsOnTap = false;
+                    wakeFsBtn.style.display = 'none';
+                    if (screen.orientation && screen.orientation.lock) {
+                        screen.orientation.lock('landscape').catch(() => {});
+                    }
+                }).catch(() => {});
+            }
+        }
+
+        wakeFsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            tryEnterPhoneFullscreen();
+        });
+
+        function refreshWakeFsPrompt() {
+            const isPhoneLs = document.documentElement.classList.contains('bt-phone-landscape');
+            const needFs = isPhoneLs && !document.fullscreenElement && !playLocked;
+            wantAutoFsOnTap = needFs;
+            wakeFsBtn.style.display = needFs ? 'inline-flex' : 'none';
+        }
+
+        // First tap anywhere after waking up or rotating back to landscape snaps straight into fullscreen
+        window.addEventListener('pointerdown', (e) => {
+            if (!wantAutoFsOnTap || document.fullscreenElement || playLocked) return;
+            if (e.target && e.target.closest && e.target.closest('#bt-settings-overlay, #bt-rules-overlay, #bt-bar-menu-overlay')) return;
+            tryEnterPhoneFullscreen();
+        }, true);
+
+        const origSyncPhone = syncPhoneOrientationLayout;
+        syncPhoneOrientationLayout = function () {
+            origSyncPhone();
+            refreshWakeFsPrompt();
+        };
+
         syncPhoneOrientationLayout();
         window.addEventListener('resize', syncPhoneOrientationLayout);
         window.addEventListener('orientationchange', () => {
@@ -6580,6 +6651,12 @@
         });
         document.addEventListener('fullscreenchange', () => {
             setTimeout(syncPhoneOrientationLayout, 120);
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                setTimeout(syncPhoneOrientationLayout, 150);
+                setTimeout(syncPhoneOrientationLayout, 450);
+            }
         });
 
 
