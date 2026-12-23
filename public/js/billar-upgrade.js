@@ -125,18 +125,29 @@
             }
         }
 
-        // 2. SCALE CANVAS TO FILL CENTER VIEWPORT
+        // 2. SCALE CANVAS TO FILL CENTER VIEWPORT (GUARANTEED ZERO-STRETCH)
         function resizeCanvasDisplay() {
+            const container = canvas.parentElement;
             const area = getAvailableArea();
+            let maxW = area.availW;
+            let maxH = area.availH;
+            if (container && container.clientWidth > 60 && container.clientHeight > 60) {
+                maxW = Math.min(maxW, container.clientWidth - 4);
+                maxH = Math.min(maxH, container.clientHeight - 4);
+            }
             const ratio = canvas.width / canvas.height;
-            let w = area.availW;
+            let w = maxW;
             let h = w / ratio;
-            if (h > area.availH) {
-                h = area.availH;
+            if (h > maxH) {
+                h = maxH;
                 w = h * ratio;
             }
-            canvas.style.width = Math.floor(w) + 'px';
-            canvas.style.height = Math.floor(h) + 'px';
+            w = Math.max(120, Math.floor(w));
+            h = Math.max(60, Math.floor(w / ratio));
+            canvas.style.width = w + 'px';
+            canvas.style.height = h + 'px';
+            canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+            canvas.style.flexShrink = '0';
         }
 
         resizeCanvasDisplay();
@@ -1341,9 +1352,9 @@
                 z-index: 2;
             }
             .bt-tube-glass {
-                width: 168px;
-                height: 9px;
-                border-radius: 6px;
+                width: 112px;
+                height: 6px;
+                border-radius: 4px;
                 background: linear-gradient(180deg, #fff3c4 0%, #ffaa2b 45%, #d96b00 100%);
                 border: 1px solid rgba(255, 226, 145, 0.85);
                 box-shadow:
@@ -1366,11 +1377,11 @@
             .bt-tube-glass::after { right: 24%; }
             .bt-plaque-plate {
                 background: linear-gradient(180deg, #6b3e1b 0%, #3d210c 55%, #231105 100%);
-                border: 1.5px solid #d4a84f;
-                border-radius: 14px;
-                padding: 3px 18px;
+                border: 1px solid #d4a84f;
+                border-radius: 10px;
+                padding: 2px 11px;
                 color: #fce7b2;
-                font-size: 11px;
+                font-size: 9px;
                 font-weight: 700;
                 letter-spacing: 1.1px;
                 text-transform: uppercase;
@@ -1648,10 +1659,10 @@
             voicePickerOverlay.style.display = 'flex';
         });
 
-        if (vcrGroup) {
+        if (false && vcrGroup) {
             vcrGroup.appendChild(voiceBtn);
             vcrGroup.appendChild(voicePickBtn);
-        } else {
+        } else if (false) {
             voiceBtn.style.cssText = 'position:fixed;bottom:58px;right:14px;z-index:950;';
             document.body.appendChild(voiceBtn);
         }
@@ -5926,6 +5937,23 @@
                     touch-action: none;
                     font-family: Inter, system-ui, sans-serif;
                 }
+                @keyframes btTirarBlink {
+                    0%, 100% {
+                        box-shadow: 0 0 6px rgba(245, 210, 122, 0.45);
+                        border-color: #c9a14a;
+                    }
+                    50% {
+                        box-shadow: 0 0 16px rgba(125, 255, 155, 0.95), 0 0 24px rgba(245, 210, 122, 0.75);
+                        border-color: #7dff9b;
+                    }
+                }
+                #bt-touch-power-wrap.your-turn-blink .bt-tp-label {
+                    color: #7dff9b;
+                    animation: btTirarBlink 1.15s ease-in-out infinite;
+                }
+                #bt-touch-power-wrap.your-turn-blink #bt-tp-track {
+                    animation: btTirarBlink 1.15s ease-in-out infinite;
+                }
                 .bt-tp-label {
                     font-size: 9px;
                     font-weight: 800;
@@ -6219,6 +6247,7 @@
             setInterval(() => {
                 const show = canTouchShootNow();
                 tpWrap.style.display = show ? 'flex' : 'none';
+                tpWrap.classList.toggle('your-turn-blink', show && !touchPowerDragging);
                 tfaWrap.style.display = (show && !STATE.arrimeActive) ? 'flex' : 'none';
             }, 200);
         }
@@ -6309,17 +6338,17 @@
             html.bt-phone-landscape footer,
             html.bt-phone-landscape .footer-grid,
             html.bt-phone-landscape .footer-box,
-            html.bt-phone-landscape .right-panel,
+            html.bt-phone-landscape .side-panel-right,
+            html.bt-phone-landscape .pizarron-chicotazo,
+            html.bt-phone-landscape .pizarron-menu,
             html.bt-phone-landscape #side-score-ai,
             html.bt-phone-landscape #side-score-p1,
-            html.bt-phone-landscape .left-panel .menu-card,
-            html.bt-phone-landscape .left-panel .bar-menu-box,
             html.bt-phone-landscape #bt-juegue-suave-sign,
             html.bt-phone-landscape #bt-stakes-sign,
             html.bt-phone-landscape #bt-key-hints {
                 display: none !important;
             }
-            html.bt-phone-landscape .left-panel {
+            html.bt-phone-landscape .side-panel-left {
                 width: 82px !important;
                 min-width: 82px !important;
                 max-width: 82px !important;
@@ -6423,13 +6452,216 @@
             setTimeout(syncPhoneOrientationLayout, 120);
         });
 
+        // =========================================================
+        // 21. CLEAN TABLE UI + ⚙️ AJUSTES (SETTINGS) MODAL
+        //     - Removes Pizarrón (AVISO AL JUGADOR) & Log button
+        //     - Moves Voces, Bar sound, Rebote Banda, Velocidad & Grabación into ⚙️ Ajustes
+        //     - Compact non-overwhelming scoreboards
+        // =========================================================
+        const cleanUiStyle = document.createElement('style');
+        cleanUiStyle.textContent = `
+            /* Always remove AVISO AL JUGADOR pizarrón to maximize table room */
+            .pizarron-chicotazo { display: none !important; }
+            /* Hide Café menu sign by default (toggleable in ⚙️ Ajustes for big screens) */
+            html:not(.bt-show-cafe-sign) .pizarron-menu { display: none !important; }
+            /* Hide recording buttons (Guardar / Repetir / Mis Tiros) by default (toggleable in ⚙️ Ajustes) */
+            html:not(.bt-show-recording) .bt-rec-btn { display: none !important; }
+            /* Hide Velocidad & Rebote Banda sliders from main bars (moved into ⚙️ Ajustes) */
+            .bt-moved-to-settings { display: none !important; }
+            /* Compact, clean side scoreboards so they never overwhelm the table */
+            .side-panel-right { width: 92px !important; min-width: 92px !important; }
+            .side-panel-left { width: 118px !important; min-width: 118px !important; }
+            .side-score-card { padding: 5px 4px !important; }
+            .side-score-role { font-size: 7.5px !important; }
+            .side-score-name { font-size: 10.5px !important; }
+            .side-score-num { font-size: 20px !important; line-height: 1.1 !important; }
+        `;
+        document.head.appendChild(cleanUiStyle);
+
+        // Tag original recording buttons in .vcr-group so Settings can show/hide them
+        if (vcrGroup) {
+            Array.from(vcrGroup.querySelectorAll('button')).forEach(b => {
+                const t = (b.textContent || '').toLowerCase();
+                const oc = (b.getAttribute('onclick') || '').toLowerCase();
+                if (t.includes('guardar') || t.includes('repetir') || t.includes('tiros') || oc.includes('save') || oc.includes('replay')) {
+                    b.classList.add('bt-rec-btn');
+                }
+            });
+        }
+
+        // Hide original Velocidad & Rebote Banda slider wrappers from main UI (controlled via ⚙️ Ajustes)
+        let origSpeedSlider = null;
+        let origBounceSlider = null;
+        document.querySelectorAll('input[type="range"]').forEach(el => {
+            const idStr = (el.id + ' ' + el.name + ' ' + (el.getAttribute('oninput') || '')).toLowerCase();
+            if (/speed|vel|motion/.test(idStr)) {
+                origSpeedSlider = el;
+                const wrap = el.closest('label, .speed-control, .slider-group, div');
+                if (wrap && !wrap.classList.contains('controls-top') && !wrap.classList.contains('vcr-group')) {
+                    wrap.classList.add('bt-moved-to-settings');
+                }
+            } else if (/bounce|rebote/.test(idStr)) {
+                origBounceSlider = el;
+                const wrap = el.closest('label, .bounce-control, .slider-group, div');
+                if (wrap && !wrap.classList.contains('footer-box') && !wrap.classList.contains('footer-grid')) {
+                    wrap.classList.add('bt-moved-to-settings');
+                }
+            }
+        });
+
+        let showRecording = localStorage.getItem('bt_show_recording') === '1';
+        let showCafeSign = localStorage.getItem('bt_show_cafe_sign') === '1';
+        function applyUiSettingsClasses() {
+            document.documentElement.classList.toggle('bt-show-recording', showRecording);
+            document.documentElement.classList.toggle('bt-show-cafe-sign', showCafeSign);
+            resizeCanvasDisplay();
+        }
+        applyUiSettingsClasses();
+
+        const settingsOverlay = document.createElement('div');
+        settingsOverlay.id = 'bt-settings-overlay';
+        settingsOverlay.style.cssText = 'position:fixed;inset:0;z-index:2750;background:rgba(10,5,2,0.82);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;';
+        settingsOverlay.innerHTML = `
+            <div id="bt-rules-modal" style="width:min(430px,95vw);max-height:86vh;">
+                <div class="bt-rules-head">
+                    <span class="bt-rules-title">⚙️ AJUSTES — BAR EL TURISTA</span>
+                    <button type="button" class="bt-close-btn" id="bt-settings-close">✕</button>
+                </div>
+                <div class="bt-rules-body" style="padding:14px 18px;display:flex;flex-direction:column;gap:12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span>🎙️ Voz del relator (turnos y puntos)</span>
+                        <button type="button" class="bt-pill active" id="bt-set-voice-toggle">Activada</button>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span>🗣️ Voces por personaje</span>
+                        <button type="button" class="bt-pill" id="bt-set-voice-picker">Elegir voces...</button>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span>☕ Ambiente de bar (cafetera, botellas)</span>
+                        <button type="button" class="bt-pill active" id="bt-set-bar-sound">Activado</button>
+                    </div>
+                    <hr style="border:none;border-top:1px solid rgba(201,161,74,0.25);margin:2px 0;">
+                    <div>
+                        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
+                            <span>⚡ Velocidad de mesa</span>
+                            <strong id="bt-set-speed-val" style="color:#f5d27a;">100%</strong>
+                        </div>
+                        <input type="range" id="bt-set-speed-slider" min="25" max="100" step="5" value="100" style="width:100%;accent-color:#d4af37;">
+                    </div>
+                    <div>
+                        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
+                            <span>🎱 Rebote de banda</span>
+                            <strong id="bt-set-bounce-val" style="color:#f5d27a;">0.95</strong>
+                        </div>
+                        <input type="range" id="bt-set-bounce-slider" min="0.55" max="1.10" step="0.05" value="0.95" style="width:100%;accent-color:#d4af37;">
+                    </div>
+                    <hr style="border:none;border-top:1px solid rgba(201,161,74,0.25);margin:2px 0;">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;">
+                        <input type="checkbox" id="bt-set-show-rec" style="accent-color:#d4af37;width:15px;height:15px;">
+                        <span>💾 Mostrar botones de Grabación / VCR (pantalla grande)</span>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;">
+                        <input type="checkbox" id="bt-set-show-cafe" style="accent-color:#d4af37;width:15px;height:15px;">
+                        <span>☕ Mostrar cartel "El Turista" (Café con leche, etc.)</span>
+                    </label>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(settingsOverlay);
+
+        function syncSettingsModalUI() {
+            const vt = document.getElementById('bt-set-voice-toggle');
+            if (vt) {
+                vt.textContent = voiceEnabled ? 'Activada' : 'Silenciada';
+                vt.classList.toggle('active', voiceEnabled);
+            }
+            const bs = document.getElementById('bt-set-bar-sound');
+            if (bs) {
+                bs.textContent = barAmbientOn ? 'Activado' : 'Apagado';
+                bs.classList.toggle('active', barAmbientOn);
+            }
+            const spd = Math.round((STATE.motionSpeed || 1) * 100);
+            const spSlider = document.getElementById('bt-set-speed-slider');
+            const spVal = document.getElementById('bt-set-speed-val');
+            if (spSlider) spSlider.value = spd;
+            if (spVal) spVal.textContent = spd + '%';
+
+            const bnc = (TABLE && typeof TABLE.RESTITUTION === 'number') ? TABLE.RESTITUTION : 0.95;
+            const bSlider = document.getElementById('bt-set-bounce-slider');
+            const bVal = document.getElementById('bt-set-bounce-val');
+            if (bSlider) bSlider.value = bnc.toFixed(2);
+            if (bVal) bVal.textContent = bnc.toFixed(2);
+
+            const recCb = document.getElementById('bt-set-show-rec');
+            if (recCb) recCb.checked = showRecording;
+            const cafeCb = document.getElementById('bt-set-show-cafe');
+            if (cafeCb) cafeCb.checked = showCafeSign;
+        }
+
+        document.getElementById('bt-set-voice-toggle').addEventListener('click', () => {
+            voiceBtn.click();
+            syncSettingsModalUI();
+        });
+        document.getElementById('bt-set-voice-picker').addEventListener('click', () => {
+            settingsOverlay.style.display = 'none';
+            renderVoiceList();
+            voicePickerOverlay.style.display = 'flex';
+        });
+        document.getElementById('bt-set-bar-sound').addEventListener('click', () => {
+            barSoundBtn.click();
+            syncSettingsModalUI();
+        });
+        document.getElementById('bt-set-speed-slider').addEventListener('input', (e) => {
+            const pct = parseInt(e.target.value, 10) || 100;
+            const val = pct / 100;
+            STATE.motionSpeed = val;
+            if (typeof updateMotionSpeed === 'function') updateMotionSpeed(val);
+            if (origSpeedSlider) {
+                const maxV = parseFloat(origSpeedSlider.max) || 100;
+                origSpeedSlider.value = maxV <= 2 ? val : pct;
+            }
+            document.getElementById('bt-set-speed-val').textContent = pct + '%';
+        });
+        document.getElementById('bt-set-bounce-slider').addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value) || 0.95;
+            if (typeof updateBounce === 'function') updateBounce(val);
+            else if (typeof TABLE !== 'undefined') TABLE.RESTITUTION = val;
+            if (origBounceSlider) origBounceSlider.value = val;
+            document.getElementById('bt-set-bounce-val').textContent = val.toFixed(2);
+        });
+        document.getElementById('bt-set-show-rec').addEventListener('change', (e) => {
+            showRecording = !!e.target.checked;
+            localStorage.setItem('bt_show_recording', showRecording ? '1' : '0');
+            applyUiSettingsClasses();
+        });
+        document.getElementById('bt-set-show-cafe').addEventListener('change', (e) => {
+            showCafeSign = !!e.target.checked;
+            localStorage.setItem('bt_show_cafe_sign', showCafeSign ? '1' : '0');
+            applyUiSettingsClasses();
+        });
+        settingsOverlay.addEventListener('click', (e) => {
+            if (e.target === settingsOverlay || e.target.id === 'bt-settings-close') {
+                settingsOverlay.style.display = 'none';
+            }
+        });
+
+        const settingsBtn = document.createElement('button');
+        settingsBtn.id = 'btn-settings-modal';
+        settingsBtn.type = 'button';
+        settingsBtn.className = 'btn-mode';
+        settingsBtn.textContent = '⚙️';
+        settingsBtn.title = 'Ajustes (Voces, Sonido Bar, Velocidad, Rebote Banda, Grabación)';
+        settingsBtn.addEventListener('click', () => {
+            syncSettingsModalUI();
+            settingsOverlay.style.display = 'flex';
+        });
+
         if (vcrGroup) {
             vcrGroup.appendChild(stakesBtn);
-            vcrGroup.appendChild(barSoundBtn);
             vcrGroup.appendChild(barMenuBtn);
             vcrGroup.appendChild(startModeBtn);
-            vcrGroup.appendChild(logBtn);
             vcrGroup.appendChild(rulesBtn);
+            vcrGroup.appendChild(settingsBtn);
             vcrGroup.appendChild(fsBtn);
         } else {
             rulesBtn.style.cssText = 'position:fixed;bottom:58px;right:54px;z-index:950;';
