@@ -6495,7 +6495,7 @@
                 transform-origin: top right !important;
             }
             html.bt-phone-landscape #bt-touch-power-wrap {
-                right: 4px !important;
+                right: 24px !important;
                 bottom: 8px !important;
                 width: 38px !important;
             }
@@ -7075,6 +7075,14 @@
                         </div>
                         <button type="button" class="bt-pill active" id="bt-set-arrange-btn">Acomodar...</button>
                     </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;background:rgba(255,255,255,0.03);border:1px solid rgba(201,161,74,0.28);border-radius:7px;">
+                        <span style="font-size:11.5px;color:#d7c099;font-weight:700;">💾 Perfil de pantalla (.json)</span>
+                        <div style="display:flex;gap:6px;">
+                            <button type="button" class="bt-pill active" id="bt-set-export-btn" title="Descargar archivo con tus ajustes y posiciones">📤 Exportar</button>
+                            <button type="button" class="bt-pill" id="bt-set-import-btn" title="Cargar archivo de ajustes (.json)">📥 Importar</button>
+                            <input type="file" id="bt-set-import-file" accept=".json,application/json" style="display:none;">
+                        </div>
+                    </div>
                 </div>
             </div>
         `;
@@ -7176,6 +7184,86 @@
             settingsOverlay.style.display = 'none';
             setArrangeMode(true);
         });
+
+        // Export / Import all Bar El Turista layout & UI settings as a JSON file
+        const BT_EXPORT_KEYS = [
+            'bt_table_zoom', 'bt_table_offx', 'bt_table_offy',
+            'bt_spica_pos', 'bt_tv_pos', 'bt_tv_big', 'bt_score_pos',
+            'bt_spica_hum', 'bt_tv_vol', 'bt_spica_source', 'bt_spica_station',
+            'bt_show_recording', 'bt_show_cafe_sign', 'bt_show_phone_footer',
+            'bt_start_mode', 'bt_stakes_mode', 'bt_bar_ambient'
+        ];
+
+        document.getElementById('bt-set-export-btn').addEventListener('click', () => {
+            const payload = {
+                app: 'Bar El Turista',
+                exportedAt: new Date().toISOString(),
+                screen: { w: window.innerWidth, h: window.innerHeight },
+                settings: {}
+            };
+            BT_EXPORT_KEYS.forEach(k => {
+                const v = localStorage.getItem(k);
+                if (v !== null) payload.settings[k] = v;
+            });
+            // Ensure current live arrange values are always included
+            payload.settings.bt_table_zoom = tableZoom.toFixed(2);
+            payload.settings.bt_table_offx = String(tableOffX);
+            payload.settings.bt_table_offy = String(tableOffY);
+
+            const jsonStr = JSON.stringify(payload, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'billar-ajustes.json';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            if (typeof setStatus === 'function') {
+                setStatus('📤 Ajustes exportados a billar-ajustes.json.');
+            }
+        });
+
+        const importFileInput = document.getElementById('bt-set-import-file');
+        document.getElementById('bt-set-import-btn').addEventListener('click', () => {
+            if (importFileInput) {
+                importFileInput.value = '';
+                importFileInput.click();
+            }
+        });
+
+        if (importFileInput) {
+            importFileInput.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    try {
+                        const data = JSON.parse(String(reader.result || '{}'));
+                        const s = (data && data.settings && typeof data.settings === 'object') ? data.settings : data;
+                        let count = 0;
+                        BT_EXPORT_KEYS.forEach(k => {
+                            if (s && s[k] !== undefined && s[k] !== null) {
+                                localStorage.setItem(k, String(s[k]));
+                                count++;
+                            }
+                        });
+                        if (count > 0) {
+                            if (typeof setStatus === 'function') {
+                                setStatus(`📥 ${count} ajustes importados. Recargando...`);
+                            }
+                            setTimeout(() => window.location.reload(), 350);
+                        }
+                    } catch (err) {
+                        if (typeof setStatus === 'function') {
+                            setStatus('⚠️ Archivo de ajustes inválido.');
+                        }
+                    }
+                };
+                reader.readAsText(file);
+            });
+        }
         settingsOverlay.addEventListener('click', (e) => {
             if (e.target === settingsOverlay || e.target.id === 'bt-settings-close') {
                 settingsOverlay.style.display = 'none';
