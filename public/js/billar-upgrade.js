@@ -129,16 +129,30 @@
             }
         }
 
-        // 2. SCALE CANVAS TO FILL CENTER VIEWPORT (GUARANTEED ZERO-STRETCH + LIVE ZOOM)
+        // 2. SCALE CANVAS TO FILL CENTER VIEWPORT (GUARANTEED ZERO-STRETCH + ARRANGE SCREEN)
         const ZOOM_KEY = 'bt_table_zoom';
+        const OFFX_KEY = 'bt_table_offx';
+        const OFFY_KEY = 'bt_table_offy';
         let tableZoom = parseFloat(localStorage.getItem(ZOOM_KEY));
-        if (isNaN(tableZoom) || tableZoom < 0.8 || tableZoom > 2.2) tableZoom = 1.0;
+        if (isNaN(tableZoom) || tableZoom < 0.7 || tableZoom > 2.2) tableZoom = 1.0;
+        let tableOffX = parseInt(localStorage.getItem(OFFX_KEY), 10);
+        if (isNaN(tableOffX)) tableOffX = 0;
+        let tableOffY = parseInt(localStorage.getItem(OFFY_KEY), 10);
+        if (isNaN(tableOffY)) tableOffY = 0;
 
         function applyTableZoom() {
             canvas.style.transformOrigin = 'center center';
-            canvas.style.transform = tableZoom === 1.0 ? '' : `scale(${tableZoom.toFixed(2)})`;
+            if (tableZoom === 1.0 && tableOffX === 0 && tableOffY === 0) {
+                canvas.style.transform = '';
+            } else {
+                canvas.style.transform = `translate(${tableOffX}px, ${tableOffY}px) scale(${tableZoom.toFixed(2)})`;
+            }
             const lbl = document.getElementById('bt-zoom-val');
             if (lbl) lbl.textContent = Math.round(tableZoom * 100) + '%';
+            const posLbl = document.getElementById('bt-arrange-pos-val');
+            if (posLbl) posLbl.textContent = `X:${tableOffX} Y:${tableOffY}`;
+            const setSummary = document.getElementById('bt-set-arrange-summary');
+            if (setSummary) setSummary.textContent = `Zoom: ${Math.round(tableZoom * 100)}% | X: ${tableOffX}px | Y: ${tableOffY}px`;
         }
 
         function resizeCanvasDisplay() {
@@ -2466,8 +2480,12 @@
         const gateStyle = document.createElement('style');
         gateStyle.textContent = `
             #bt-start-gate {
-                position: fixed;
-                inset: 0;
+                position: fixed !important;
+                top: 0 !important;
+                left: 0 !important;
+                width: 100vw !important;
+                height: 100dvh !important;
+                box-sizing: border-box !important;
                 z-index: 3000;
                 background: rgba(14, 7, 3, 0.86);
                 backdrop-filter: blur(4px);
@@ -3314,7 +3332,7 @@
                 { clip: 'bar_m_1', text: 'Está lindo para la playa hoy' },
                 { clip: 'bar_m_2', text: 'Vamos a caminar por la rambla' },
                 { clip: 'bar_m_3', text: 'Qué belleza Piriápolis' },
-                { clip: 'bar_m_4', text: 'Che, qué cara está la temporada, pero linda' },
+
                 { clip: 'bar_m_5', text: '¿Vamos al casino esta noche a la ruleta?' },
                 { clip: 'bar_m_6', text: '¡Che, vamos a jugar un truco!' },
                 { clip: 'bar_m_7', text: '¿No hay conga hoy?' },
@@ -3385,7 +3403,7 @@
                 { clip: 'bar_f_1', text: 'Jajaja, no me digas' },
                 { clip: 'bar_f_2', text: 'Che, qué lindo está para la playa hoy' },
                 { clip: 'bar_f_3', text: 'Qué belleza Piriápolis' },
-                { clip: 'bar_f_4', text: 'Che, qué cara está la temporada, pero linda' },
+
                 { clip: 'bar_f_5', text: 'Jajaja, mirá vos qué bárbaro' },
                 { clip: 'bar_f_6', text: 'Sí, sí, claro, después te cuento' }
             ];
@@ -3399,23 +3417,27 @@
         function scheduleNextBarEvent(initialDelayMs) {
             if (!barAmbientOn) return;
             if (barEventTimer) clearTimeout(barEventTimer);
-            // Relaxed, occasional bar ambiance every 22–45 seconds so it never distracts
-            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (22000 + Math.random() * 23000);
+            // Very calm, infrequent bar ambiance every 75–130 seconds
+            const delayMs = typeof initialDelayMs === 'number' ? initialDelayMs : (75000 + Math.random() * 55000);
             barEventTimer = setTimeout(() => {
                 if (!barAmbientOn) return;
+                // When Radio Spica or TV is ON, skip spoken chatter (only soft glass/cup clink)
+                if (spicaOn || tvOn) {
+                    if (Math.random() < 0.5) playBottleClink();
+                    else playCupSaucer();
+                    scheduleNextBarEvent();
+                    return;
+                }
                 if (!firstBarOrderPlayed) {
                     firstBarOrderPlayed = true;
-                    playFaintMixedChatterVoice();
+                    playBottleClink();
                 } else {
                     const r = Math.random();
-                    if (r < 0.15) playFaintMixedChatterVoice();
-                    else if (r < 0.36) playDistantMaleBarTalk();
-                    else if (r < 0.50) playBarWaiterOrder();
-                    else if (r < 0.58) playManoloPanaderiaLine(0.035);
-                    else if (r < 0.66) playDistantPenarolShout();
-                    else if (r < 0.75) playBoysMaquinitas();
-                    else if (r < 0.88) playBottleClink();
-                    else playCupSaucer();
+                    if (r < 0.35) playBottleClink();
+                    else if (r < 0.60) playCupSaucer();
+                    else if (r < 0.78) playBarWaiterOrder();
+                    else if (r < 0.90) playDistantMaleBarTalk();
+                    else playFaintMixedChatterVoice();
                 }
                 scheduleNextBarEvent();
             }, delayMs);
@@ -6278,7 +6300,11 @@
         phoneLandscapeStyle.textContent = `
             #bt-rotate-overlay {
                 position: fixed !important;
-                inset: 0 !important;
+                top: 0 !important;
+                left: 0 !important;
+                width: 100vw !important;
+                height: 100dvh !important;
+                box-sizing: border-box !important;
                 z-index: 3500;
                 background: rgba(12, 6, 3, 0.94);
                 backdrop-filter: blur(5px);
@@ -6437,7 +6463,19 @@
             });
         }
 
+        (function ensureMobileViewportMeta() {
+            let vp = document.querySelector('meta[name="viewport"]');
+            if (!vp) {
+                vp = document.createElement('meta');
+                vp.name = 'viewport';
+                document.head.appendChild(vp);
+            }
+            vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+            window.scrollTo(0, 0);
+        })();
+
         function syncPhoneOrientationLayout() {
+            window.scrollTo(0, 0);
             const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
             const minScreen = Math.min(window.screen ? window.screen.width : window.innerWidth, window.screen ? window.screen.height : window.innerHeight);
             const minWin = Math.min(window.innerWidth, window.innerHeight);
@@ -6470,93 +6508,188 @@
 
 
         // =========================================================
-        // 20.5 LIVE TABLE ZOOM CONTROL (PHONE / TABLET)
-        //      Tap − / + to zoom the table uniformly (zero stretch) and see the exact %
+        // 20.5 HEADER SCROLL HINT (PHONE LANDSCAPE) + ARRANGE SCREEN BAR
         // =========================================================
-        if (('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) {
-            const zoomStyle = document.createElement('style');
-            zoomStyle.textContent = `
-                #bt-zoom-pill {
-                    position: fixed !important;
-                    left: 6px !important;
-                    bottom: 6px !important;
-                    right: auto !important;
-                    width: auto !important;
-                    z-index: 980;
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 4px;
-                    padding: 3px 6px;
-                    background: rgba(18, 9, 4, 0.92);
-                    border: 1.5px solid #c9a14a;
-                    border-radius: 999px;
-                    box-shadow: 0 3px 12px rgba(0,0,0,0.75);
-                    font-family: Inter, system-ui, sans-serif;
-                    color: #f5d27a;
-                    user-select: none;
-                    touch-action: manipulation;
-                }
-                .bt-z-btn {
-                    width: 24px;
-                    height: 24px;
-                    border-radius: 50%;
-                    border: 1px solid rgba(201, 161, 74, 0.65);
-                    background: #2b170b;
-                    color: #f5d27a;
-                    font-size: 14px;
-                    font-weight: 900;
-                    line-height: 1;
-                    display: inline-flex;
-                    align-items: center;
-                    justify-content: center;
-                    cursor: pointer;
-                    padding: 0;
-                }
-                .bt-z-btn:active {
-                    background: #c9a14a;
-                    color: #170c05;
-                }
-                #bt-zoom-val {
-                    min-width: 38px;
-                    text-align: center;
-                    font-size: 11px;
-                    font-weight: 800;
-                    color: #7dff9b;
-                    font-variant-numeric: tabular-nums;
-                    cursor: pointer;
-                }
-            `;
-            document.head.appendChild(zoomStyle);
-
-            const zoomPill = document.createElement('div');
-            zoomPill.id = 'bt-zoom-pill';
-            zoomPill.innerHTML = `
-                <span style="font-size:11px;">🔍</span>
-                <button type="button" class="bt-z-btn" id="bt-zoom-out" title="Alejar mesa">−</button>
-                <span id="bt-zoom-val" title="Tocá para volver a 100%">${Math.round(tableZoom * 100)}%</span>
-                <button type="button" class="bt-z-btn" id="bt-zoom-in" title="Acercar mesa">+</button>
-            `;
-            document.body.appendChild(zoomPill);
-
-            function setTableZoom(newZoom) {
-                tableZoom = Math.max(0.8, Math.min(2.2, Math.round(newZoom * 20) / 20));
-                localStorage.setItem(ZOOM_KEY, tableZoom.toFixed(2));
-                applyTableZoom();
+        const arrangeAndScrollStyle = document.createElement('style');
+        arrangeAndScrollStyle.textContent = `
+            #bt-header-scroll-hint {
+                position: fixed !important;
+                top: 0 !important;
+                right: 0 !important;
+                height: 32px !important;
+                width: 28px !important;
+                z-index: 1250;
+                display: none;
+                align-items: center;
+                justify-content: flex-end;
+                padding-right: 4px;
+                background: linear-gradient(90deg, rgba(20,10,4,0) 0%, rgba(20,10,4,0.92) 45%, rgba(20,10,4,0.98) 100%);
+                color: #f5d27a;
+                font-size: 16px;
+                font-weight: 900;
+                cursor: pointer;
+                user-select: none;
+                border: none;
+            }
+            @keyframes btScrollHintNudge {
+                0%, 100% { transform: translateX(0); opacity: 0.75; }
+                50% { transform: translateX(2px); opacity: 1; }
+            }
+            #bt-header-scroll-hint span {
+                display: inline-block;
+                animation: btScrollHintNudge 1.4s ease-in-out infinite;
             }
 
-            document.getElementById('bt-zoom-out').addEventListener('click', (e) => {
+            /* Arrange Screen floating bar (hidden until turned ON in ⚙️ Ajustes) */
+            #bt-arrange-bar {
+                position: fixed !important;
+                left: 50% !important;
+                bottom: 8px !important;
+                transform: translateX(-50%) !important;
+                right: auto !important;
+                width: auto !important;
+                max-width: 96vw !important;
+                z-index: 2400;
+                display: none;
+                align-items: center;
+                gap: 5px;
+                flex-wrap: wrap;
+                justify-content: center;
+                padding: 5px 10px;
+                background: rgba(16, 8, 4, 0.95);
+                border: 1.5px solid #f5d27a;
+                border-radius: 12px;
+                box-shadow: 0 6px 22px rgba(0,0,0,0.85);
+                font-family: Inter, system-ui, sans-serif;
+                color: #f5d27a;
+                user-select: none;
+                touch-action: manipulation;
+            }
+            .bt-arr-btn {
+                min-width: 26px;
+                height: 26px;
+                padding: 0 7px;
+                border-radius: 6px;
+                border: 1px solid rgba(201, 161, 74, 0.65);
+                background: #2b170b;
+                color: #f5d27a;
+                font-size: 12px;
+                font-weight: 800;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .bt-arr-btn:active { background: #c9a14a; color: #170c05; }
+            .bt-arr-btn.save {
+                background: linear-gradient(180deg, #7dff9b 0%, #2ea84f 100%);
+                color: #0b1f10;
+                border-color: #c6ffd2;
+            }
+            .bt-arr-readout {
+                font-size: 10.5px;
+                font-weight: 800;
+                color: #7dff9b;
+                font-variant-numeric: tabular-nums;
+                min-width: 36px;
+                text-align: center;
+            }
+            .bt-arr-sep {
+                width: 1px;
+                height: 18px;
+                background: rgba(201, 161, 74, 0.35);
+                margin: 0 2px;
+            }
+        `;
+        document.head.appendChild(arrangeAndScrollStyle);
+
+        // Fine header scroll indicator (›) for phone landscape
+        const hdrScrollHint = document.createElement('button');
+        hdrScrollHint.id = 'bt-header-scroll-hint';
+        hdrScrollHint.type = 'button';
+        hdrScrollHint.title = 'Deslizá el menú para ver más opciones';
+        hdrScrollHint.innerHTML = '<span>›</span>';
+        document.body.appendChild(hdrScrollHint);
+
+        const headerEl = document.querySelector('header');
+        function refreshHeaderScrollHint() {
+            if (!headerEl || !document.documentElement.classList.contains('bt-phone-landscape')) {
+                hdrScrollHint.style.display = 'none';
+                return;
+            }
+            const canScrollMore = (headerEl.scrollWidth - headerEl.clientWidth - headerEl.scrollLeft) > 8;
+            hdrScrollHint.style.display = canScrollMore ? 'flex' : 'none';
+        }
+        if (headerEl) {
+            headerEl.addEventListener('scroll', refreshHeaderScrollHint, { passive: true });
+            hdrScrollHint.addEventListener('click', (e) => {
                 e.stopPropagation();
-                setTableZoom(tableZoom - 0.05);
-            });
-            document.getElementById('bt-zoom-in').addEventListener('click', (e) => {
-                e.stopPropagation();
-                setTableZoom(tableZoom + 0.05);
-            });
-            document.getElementById('bt-zoom-val').addEventListener('click', (e) => {
-                e.stopPropagation();
-                setTableZoom(1.0);
+                headerEl.scrollBy({ left: 160, behavior: 'smooth' });
             });
         }
+        window.addEventListener('resize', refreshHeaderScrollHint);
+        setInterval(refreshHeaderScrollHint, 500);
+
+        // Arrange Screen bar (Zoom + Move + Reset + Save)
+        let arrangeMode = false;
+        const arrangeBar = document.createElement('div');
+        arrangeBar.id = 'bt-arrange-bar';
+        arrangeBar.innerHTML = `
+            <span style="font-size:11px;font-weight:800;">🔍</span>
+            <button type="button" class="bt-arr-btn" id="bt-zoom-out" title="Alejar">−</button>
+            <span class="bt-arr-readout" id="bt-zoom-val">${Math.round(tableZoom * 100)}%</span>
+            <button type="button" class="bt-arr-btn" id="bt-zoom-in" title="Acercar">+</button>
+            <span class="bt-arr-sep"></span>
+            <button type="button" class="bt-arr-btn" id="bt-move-left" title="Mover izquierda">◀</button>
+            <button type="button" class="bt-arr-btn" id="bt-move-up" title="Mover arriba">▲</button>
+            <button type="button" class="bt-arr-btn" id="bt-move-down" title="Mover abajo">▼</button>
+            <button type="button" class="bt-arr-btn" id="bt-move-right" title="Mover derecha">▶</button>
+            <span class="bt-arr-readout" id="bt-arrange-pos-val" style="min-width:64px;color:#d7c099;">X:${tableOffX} Y:${tableOffY}</span>
+            <span class="bt-arr-sep"></span>
+            <button type="button" class="bt-arr-btn" id="bt-arrange-reset" title="Restaurar a 100% centrado">↺</button>
+            <button type="button" class="bt-arr-btn save" id="bt-arrange-save" title="Guardar y cerrar">💾 Guardar</button>
+        `;
+        document.body.appendChild(arrangeBar);
+
+        function setArrangeMode(on) {
+            arrangeMode = !!on;
+            arrangeBar.style.display = arrangeMode ? 'inline-flex' : 'none';
+            if (arrangeMode) applyTableZoom();
+        }
+        function saveArrangeValues() {
+            localStorage.setItem(ZOOM_KEY, tableZoom.toFixed(2));
+            localStorage.setItem(OFFX_KEY, String(tableOffX));
+            localStorage.setItem(OFFY_KEY, String(tableOffY));
+            applyTableZoom();
+        }
+
+        document.getElementById('bt-zoom-out').addEventListener('click', (e) => {
+            e.stopPropagation();
+            tableZoom = Math.max(0.7, Math.round((tableZoom - 0.05) * 20) / 20);
+            saveArrangeValues();
+        });
+        document.getElementById('bt-zoom-in').addEventListener('click', (e) => {
+            e.stopPropagation();
+            tableZoom = Math.min(2.2, Math.round((tableZoom + 0.05) * 20) / 20);
+            saveArrangeValues();
+        });
+        document.getElementById('bt-move-left').addEventListener('click', (e) => { e.stopPropagation(); tableOffX -= 10; saveArrangeValues(); });
+        document.getElementById('bt-move-right').addEventListener('click', (e) => { e.stopPropagation(); tableOffX += 10; saveArrangeValues(); });
+        document.getElementById('bt-move-up').addEventListener('click', (e) => { e.stopPropagation(); tableOffY -= 10; saveArrangeValues(); });
+        document.getElementById('bt-move-down').addEventListener('click', (e) => { e.stopPropagation(); tableOffY += 10; saveArrangeValues(); });
+        document.getElementById('bt-arrange-reset').addEventListener('click', (e) => {
+            e.stopPropagation();
+            tableZoom = 1.0; tableOffX = 0; tableOffY = 0;
+            saveArrangeValues();
+        });
+        document.getElementById('bt-arrange-save').addEventListener('click', (e) => {
+            e.stopPropagation();
+            saveArrangeValues();
+            setArrangeMode(false);
+            if (typeof setStatus === 'function') {
+                setStatus(`✅ Pantalla guardada (Zoom ${Math.round(tableZoom * 100)}%, X:${tableOffX}, Y:${tableOffY}).`);
+            }
+        });
 
         // =========================================================
         // 21. CLEAN TABLE UI + ⚙️ AJUSTES (SETTINGS) MODAL
@@ -6801,6 +6934,21 @@
                         <input type="checkbox" id="bt-set-show-cafe" style="accent-color:#d4af37;width:15px;height:15px;">
                         <span>☕ Mostrar cartel "El Turista" (Café con leche, etc.)</span>
                     </label>
+                    <hr style="border:none;border-top:1px solid rgba(201,161,74,0.25);margin:2px 0;">
+                    <div>
+                        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
+                            <span>📻 Volumen Radio Spica</span>
+                            <strong id="bt-set-spica-vol-val" style="color:#f5d27a;">25%</strong>
+                        </div>
+                        <input type="range" id="bt-set-spica-vol-slider" min="0" max="100" step="5" value="25" style="width:100%;accent-color:#d4af37;">
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:rgba(201,161,74,0.10);border:1px solid rgba(201,161,74,0.35);border-radius:7px;">
+                        <div style="font-size:11.5px;">
+                            <div style="font-weight:800;color:#f5d27a;">📐 Acomodar pantalla</div>
+                            <div id="bt-set-arrange-summary" style="color:#7dff9b;font-size:11px;font-variant-numeric:tabular-nums;">Zoom: 100% | X: 0px | Y: 0px</div>
+                        </div>
+                        <button type="button" class="bt-pill active" id="bt-set-arrange-btn">Acomodar...</button>
+                    </div>
                 </div>
             </div>
         `;
@@ -6833,6 +6981,13 @@
             if (recCb) recCb.checked = showRecording;
             const cafeCb = document.getElementById('bt-set-show-cafe');
             if (cafeCb) cafeCb.checked = showCafeSign;
+            const spVolSlider = document.getElementById('bt-set-spica-vol-slider');
+            const spVolVal = document.getElementById('bt-set-spica-vol-val');
+            const spPct = Math.round((spicaHumLevel || 0) * 100);
+            if (spVolSlider) spVolSlider.value = spPct;
+            if (spVolVal) spVolVal.textContent = spPct + '%';
+            const setSummary = document.getElementById('bt-set-arrange-summary');
+            if (setSummary) setSummary.textContent = `Zoom: ${Math.round(tableZoom * 100)}% | X: ${tableOffX}px | Y: ${tableOffY}px`;
         }
 
         document.getElementById('bt-set-voice-toggle').addEventListener('click', () => {
@@ -6875,6 +7030,18 @@
             showCafeSign = !!e.target.checked;
             localStorage.setItem('bt_show_cafe_sign', showCafeSign ? '1' : '0');
             applyUiSettingsClasses();
+        });
+        document.getElementById('bt-set-spica-vol-slider').addEventListener('input', (e) => {
+            const pct = parseInt(e.target.value, 10) || 0;
+            spicaHumLevel = pct / 100;
+            localStorage.setItem('bt_spica_hum', String(spicaHumLevel));
+            if (spicaHumSlider) spicaHumSlider.value = spicaHumLevel;
+            applySpicaHumGain();
+            document.getElementById('bt-set-spica-vol-val').textContent = pct + '%';
+        });
+        document.getElementById('bt-set-arrange-btn').addEventListener('click', () => {
+            settingsOverlay.style.display = 'none';
+            setArrangeMode(true);
         });
         settingsOverlay.addEventListener('click', (e) => {
             if (e.target === settingsOverlay || e.target.id === 'bt-settings-close') {
