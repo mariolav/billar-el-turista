@@ -89,9 +89,12 @@
             sidePanels.forEach(p => { sideW += p.getBoundingClientRect().width; });
             if (sideW === 0) sideW = 240;
 
+            const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) <= 560;
+            const minW = isSmallScreen ? 260 : 520;
+            const minH = isSmallScreen ? 180 : 320;
             return {
-                availW: Math.max(520, window.innerWidth - sideW - 24),
-                availH: Math.max(320, window.innerHeight - headerH - footerH - 10)
+                availW: Math.max(minW, window.innerWidth - sideW - (isSmallScreen ? 12 : 24)),
+                availH: Math.max(minH, window.innerHeight - headerH - footerH - (isSmallScreen ? 6 : 10))
             };
         }
 
@@ -2599,7 +2602,11 @@
                         finishGate();
                     }, 900);
 
-                    el.requestFullscreen().catch(() => {
+                    el.requestFullscreen().then(() => {
+                        if (screen.orientation && screen.orientation.lock) {
+                            screen.orientation.lock('landscape').catch(() => {});
+                        }
+                    }).catch(() => {
                         document.removeEventListener('fullscreenchange', onFsReady);
                         finishGate();
                     });
@@ -6218,112 +6225,202 @@
 
 
         // =========================================================
-        // 20. PHONE LANDSCAPE LAYOUT (max-height: 500px & landscape)
-        //     Appended last so it cleanly overrides touchStyle & desktop rules
-        //     without affecting PC, iPad, or Phone Portrait.
+        // 20. FORCE LANDSCAPE ON PHONES + ZERO-STRETCH PHONE LANDSCAPE LAYOUT
+        //     Uses JS-toggled html.bt-phone-landscape (reliable across all mobile browsers & zoom levels)
+        //     Does NOT affect PC or iPad/tablets.
         // =========================================================
         const phoneLandscapeStyle = document.createElement('style');
         phoneLandscapeStyle.textContent = `
-            @media (max-height: 500px) and (orientation: landscape) {
-                header {
-                    flex-wrap: nowrap !important;
-                    overflow-x: auto !important;
-                    overflow-y: hidden !important;
-                    -webkit-overflow-scrolling: touch;
-                    height: 32px !important;
-                    min-height: 32px !important;
-                    max-height: 32px !important;
-                    padding: 2px 6px !important;
-                    gap: 4px !important;
-                    align-items: center !important;
-                }
-                .header-title {
-                    display: none !important;
-                }
-                .controls-top,
-                .vcr-group {
-                    flex-wrap: nowrap !important;
-                    white-space: nowrap !important;
-                    gap: 3px !important;
-                }
-                .controls-top .btn-mode,
-                .controls-top .btn-reset,
-                .controls-top .ball-select {
-                    padding: 2px 5px !important;
-                    font-size: 9px !important;
-                    height: 20px !important;
-                    white-space: nowrap !important;
-                }
-                footer, .footer-grid, .footer-box {
-                    display: none !important;
-                }
-                .right-panel,
-                #side-score-ai,
-                #side-score-p1,
-                .left-panel .menu-card,
-                .left-panel .bar-menu-box,
-                #bt-juegue-suave-sign,
-                #bt-stakes-sign,
-                #bt-key-hints {
-                    display: none !important;
-                }
-                .left-panel {
-                    width: 82px !important;
-                    min-width: 82px !important;
-                    max-width: 82px !important;
-                    padding: 4px !important;
-                    gap: 4px !important;
-                    justify-content: flex-end !important;
-                }
-                #ballTarget {
-                    width: 54px !important;
-                    height: 54px !important;
-                }
-                #bt-elev-box {
-                    padding: 4px !important;
-                    margin-top: 4px !important;
-                    font-size: 9px !important;
-                }
-                #bt-spica-wrap {
-                    transform: scale(0.55) !important;
-                    transform-origin: top left !important;
-                    left: 4px !important;
-                    top: 36px !important;
-                }
-                #bt-tv-wrap {
-                    transform: scale(0.46) !important;
-                    transform-origin: top right !important;
-                    right: 46px !important;
-                    top: 36px !important;
-                }
-                #bt-tv-wrap.tv-big {
-                    transform: scale(0.68) !important;
-                    transform-origin: top right !important;
-                }
-                #bt-touch-power-wrap {
-                    right: 4px !important;
-                    bottom: 8px !important;
-                    width: 38px !important;
-                }
-                #bt-tp-track {
-                    height: 140px !important;
-                    width: 30px !important;
-                }
-                #bt-touch-fine-aim {
-                    bottom: 4px !important;
-                    gap: 6px !important;
-                }
-                .bt-tfa-btn {
-                    padding: 3px 10px !important;
-                    font-size: 10.5px !important;
-                }
+            #bt-rotate-overlay {
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 3500;
+                background: rgba(12, 6, 3, 0.94);
+                backdrop-filter: blur(5px);
+                display: none;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                padding: 24px;
+                color: #f5e8ce;
+                font-family: Inter, system-ui, sans-serif;
+            }
+            #bt-rotate-overlay .bt-rot-icon {
+                font-size: 48px;
+                margin-bottom: 12px;
+                animation: btRotPhone 1.8s ease-in-out infinite;
+            }
+            @keyframes btRotPhone {
+                0%, 100% { transform: rotate(0deg); }
+                50% { transform: rotate(-90deg); }
+            }
+            #bt-rotate-overlay h2 {
+                margin: 0 0 8px 0;
+                color: #f5d27a;
+                font-size: 20px;
+            }
+            #bt-rotate-overlay p {
+                margin: 0 0 18px 0;
+                font-size: 13px;
+                color: #d7c099;
+                max-width: 300px;
+            }
+            #bt-rotate-dismiss {
+                background: transparent;
+                border: 1px solid rgba(201, 161, 74, 0.5);
+                color: #c8b596;
+                border-radius: 6px;
+                padding: 6px 12px;
+                font-size: 11px;
+                cursor: pointer;
+            }
+
+            /* Rock-solid Phone Landscape Layout (applied via html.bt-phone-landscape) */
+            html.bt-phone-landscape header {
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                overflow-y: hidden !important;
+                -webkit-overflow-scrolling: touch;
+                height: 32px !important;
+                min-height: 32px !important;
+                max-height: 32px !important;
+                padding: 2px 6px !important;
+                gap: 4px !important;
+                align-items: center !important;
+            }
+            html.bt-phone-landscape .header-title {
+                display: none !important;
+            }
+            html.bt-phone-landscape .controls-top,
+            html.bt-phone-landscape .vcr-group {
+                flex-wrap: nowrap !important;
+                white-space: nowrap !important;
+                gap: 3px !important;
+            }
+            html.bt-phone-landscape .controls-top .btn-mode,
+            html.bt-phone-landscape .controls-top .btn-reset,
+            html.bt-phone-landscape .controls-top .ball-select {
+                padding: 2px 5px !important;
+                font-size: 9px !important;
+                height: 20px !important;
+                white-space: nowrap !important;
+            }
+            html.bt-phone-landscape footer,
+            html.bt-phone-landscape .footer-grid,
+            html.bt-phone-landscape .footer-box,
+            html.bt-phone-landscape .right-panel,
+            html.bt-phone-landscape #side-score-ai,
+            html.bt-phone-landscape #side-score-p1,
+            html.bt-phone-landscape .left-panel .menu-card,
+            html.bt-phone-landscape .left-panel .bar-menu-box,
+            html.bt-phone-landscape #bt-juegue-suave-sign,
+            html.bt-phone-landscape #bt-stakes-sign,
+            html.bt-phone-landscape #bt-key-hints {
+                display: none !important;
+            }
+            html.bt-phone-landscape .left-panel {
+                width: 82px !important;
+                min-width: 82px !important;
+                max-width: 82px !important;
+                padding: 4px !important;
+                gap: 4px !important;
+                justify-content: flex-end !important;
+            }
+            html.bt-phone-landscape #ballTarget {
+                width: 54px !important;
+                height: 54px !important;
+            }
+            html.bt-phone-landscape #bt-elev-box {
+                padding: 4px !important;
+                margin-top: 4px !important;
+                font-size: 9px !important;
+            }
+            html.bt-phone-landscape #bt-spica-wrap {
+                transform: scale(0.54) !important;
+                transform-origin: top left !important;
+                left: 4px !important;
+                top: 36px !important;
+            }
+            html.bt-phone-landscape #bt-tv-wrap {
+                transform: scale(0.45) !important;
+                transform-origin: top right !important;
+                right: 46px !important;
+                top: 36px !important;
+            }
+            html.bt-phone-landscape #bt-tv-wrap.tv-big {
+                transform: scale(0.68) !important;
+                transform-origin: top right !important;
+            }
+            html.bt-phone-landscape #bt-touch-power-wrap {
+                right: 4px !important;
+                bottom: 8px !important;
+                width: 38px !important;
+            }
+            html.bt-phone-landscape #bt-tp-track {
+                height: 136px !important;
+                width: 30px !important;
+            }
+            html.bt-phone-landscape #bt-touch-fine-aim {
+                bottom: 4px !important;
+                gap: 6px !important;
+            }
+            html.bt-phone-landscape .bt-tfa-btn {
+                padding: 3px 10px !important;
+                font-size: 10.5px !important;
             }
         `;
         document.head.appendChild(phoneLandscapeStyle);
 
+        const rotateOverlay = document.createElement('div');
+        rotateOverlay.id = 'bt-rotate-overlay';
+        rotateOverlay.innerHTML = `
+            <div class="bt-rot-icon">📱</div>
+            <h2>Girá el teléfono a horizontal</h2>
+            <p>Bar El Turista se juega mucho mejor en horizontal (Landscape) para que la mesa y las bolas se vean perfectas.</p>
+            <button type="button" id="bt-rotate-dismiss">Jugar igual en vertical</button>
+        `;
+        document.body.appendChild(rotateOverlay);
+
+        let rotateDismissed = false;
+        const rotDismissBtn = document.getElementById('bt-rotate-dismiss');
+        if (rotDismissBtn) {
+            rotDismissBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                rotateDismissed = true;
+                rotateOverlay.style.display = 'none';
+            });
+        }
+
+        function syncPhoneOrientationLayout() {
+            const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+            const minScreen = Math.min(window.screen ? window.screen.width : window.innerWidth, window.screen ? window.screen.height : window.innerHeight);
+            const minWin = Math.min(window.innerWidth, window.innerHeight);
+            // Phone detection (excludes PC and iPad which has min dimension >= 744px)
+            const isPhone = isTouch && (minScreen <= 540 || minWin <= 540);
+            const isLandscape = window.innerWidth > window.innerHeight;
+
+            if (isPhone && isLandscape) {
+                document.documentElement.classList.add('bt-phone-landscape');
+                rotateOverlay.style.display = 'none';
+            } else {
+                document.documentElement.classList.remove('bt-phone-landscape');
+                rotateOverlay.style.display = (isPhone && !isLandscape && !rotateDismissed) ? 'flex' : 'none';
+            }
+
+            // Always recalculate canvas with exact aspect ratio so balls are never stretched
+            resizeCanvasDisplay();
+            setTimeout(resizeCanvasDisplay, 120);
+        }
+
+        syncPhoneOrientationLayout();
+        window.addEventListener('resize', syncPhoneOrientationLayout);
         window.addEventListener('orientationchange', () => {
-            setTimeout(resizeCanvasDisplay, 150);
-            setTimeout(resizeCanvasDisplay, 400);
+            setTimeout(syncPhoneOrientationLayout, 100);
+            setTimeout(syncPhoneOrientationLayout, 350);
+        });
+        document.addEventListener('fullscreenchange', () => {
+            setTimeout(syncPhoneOrientationLayout, 120);
         });
 
         if (vcrGroup) {
