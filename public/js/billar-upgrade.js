@@ -600,27 +600,32 @@
             }
             #bt-shot-breakdown {
                 position: fixed;
-                bottom: 83px;
+                bottom: 44px;
                 left: 50%;
                 transform: translateX(-50%);
                 z-index: 960;
-                background: rgba(20, 10, 5, 0.92);
+                background: rgba(20, 10, 5, 0.90);
                 border: 1px solid #d4af37;
                 color: #f8ecd1;
-                padding: 7px 14px;
-                border-radius: 8px;
+                padding: 4px 10px;
+                border-radius: 6px;
                 font-family: Inter, system-ui, -apple-system, sans-serif;
-                font-size: 13px;
+                font-size: 11px;
                 font-weight: 600;
-                box-shadow: 0 6px 22px rgba(0, 0, 0, 0.65);
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
                 display: none;
-                max-width: 90vw;
+                max-width: 86vw;
                 text-align: center;
                 pointer-events: none;
             }
+            html.bt-phone-landscape #bt-shot-breakdown {
+                bottom: 32px;
+                font-size: 10px;
+                padding: 3px 8px;
+            }
             #bt-shot-breakdown .bt-pts-pos { color: #7dff9b; font-weight: 800; }
             #bt-shot-breakdown .bt-pts-foul { color: #ff8585; font-weight: 800; }
-            #bt-shot-breakdown .bt-pts-detail { color: #d7c099; font-weight: 500; font-size: 12px; margin-left: 6px; }
+            #bt-shot-breakdown .bt-pts-detail { color: #d7c099; font-weight: 500; font-size: 10px; margin-left: 5px; }
             #bt-winner-overlay {
                 position: fixed;
                 inset: 0;
@@ -698,7 +703,7 @@
             if (breakdownHideTimer) clearTimeout(breakdownHideTimer);
             breakdownHideTimer = setTimeout(() => {
                 breakdownEl.style.display = 'none';
-            }, 6500);
+            }, 2600);
         }
 
         function checkMatchWinner() {
@@ -4805,7 +4810,7 @@
         let tvSelectedUrl = localStorage.getItem('bt_tv_channel') || '';
         let tvVol = parseFloat(localStorage.getItem('bt_tv_vol'));
         if (isNaN(tvVol) || tvVol < 0 || tvVol > 1) tvVol = 0.25;
-        let tvBig = localStorage.getItem('bt_tv_big') === '1';
+        let tvBig = false;
         let tvPos = null;
         try {
             const sp = JSON.parse(localStorage.getItem('bt_tv_pos') || 'null');
