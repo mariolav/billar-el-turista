@@ -6216,6 +6216,116 @@
             }, 200);
         }
 
+
+        // =========================================================
+        // 20. PHONE LANDSCAPE LAYOUT (max-height: 500px & landscape)
+        //     Appended last so it cleanly overrides touchStyle & desktop rules
+        //     without affecting PC, iPad, or Phone Portrait.
+        // =========================================================
+        const phoneLandscapeStyle = document.createElement('style');
+        phoneLandscapeStyle.textContent = `
+            @media (max-height: 500px) and (orientation: landscape) {
+                header {
+                    flex-wrap: nowrap !important;
+                    overflow-x: auto !important;
+                    overflow-y: hidden !important;
+                    -webkit-overflow-scrolling: touch;
+                    height: 32px !important;
+                    min-height: 32px !important;
+                    max-height: 32px !important;
+                    padding: 2px 6px !important;
+                    gap: 4px !important;
+                    align-items: center !important;
+                }
+                .header-title {
+                    display: none !important;
+                }
+                .controls-top,
+                .vcr-group {
+                    flex-wrap: nowrap !important;
+                    white-space: nowrap !important;
+                    gap: 3px !important;
+                }
+                .controls-top .btn-mode,
+                .controls-top .btn-reset,
+                .controls-top .ball-select {
+                    padding: 2px 5px !important;
+                    font-size: 9px !important;
+                    height: 20px !important;
+                    white-space: nowrap !important;
+                }
+                footer, .footer-grid, .footer-box {
+                    display: none !important;
+                }
+                .right-panel,
+                #side-score-ai,
+                #side-score-p1,
+                .left-panel .menu-card,
+                .left-panel .bar-menu-box,
+                #bt-juegue-suave-sign,
+                #bt-stakes-sign,
+                #bt-key-hints {
+                    display: none !important;
+                }
+                .left-panel {
+                    width: 82px !important;
+                    min-width: 82px !important;
+                    max-width: 82px !important;
+                    padding: 4px !important;
+                    gap: 4px !important;
+                    justify-content: flex-end !important;
+                }
+                #ballTarget {
+                    width: 54px !important;
+                    height: 54px !important;
+                }
+                #bt-elev-box {
+                    padding: 4px !important;
+                    margin-top: 4px !important;
+                    font-size: 9px !important;
+                }
+                #bt-spica-wrap {
+                    transform: scale(0.55) !important;
+                    transform-origin: top left !important;
+                    left: 4px !important;
+                    top: 36px !important;
+                }
+                #bt-tv-wrap {
+                    transform: scale(0.46) !important;
+                    transform-origin: top right !important;
+                    right: 46px !important;
+                    top: 36px !important;
+                }
+                #bt-tv-wrap.tv-big {
+                    transform: scale(0.68) !important;
+                    transform-origin: top right !important;
+                }
+                #bt-touch-power-wrap {
+                    right: 4px !important;
+                    bottom: 8px !important;
+                    width: 38px !important;
+                }
+                #bt-tp-track {
+                    height: 140px !important;
+                    width: 30px !important;
+                }
+                #bt-touch-fine-aim {
+                    bottom: 4px !important;
+                    gap: 6px !important;
+                }
+                .bt-tfa-btn {
+                    padding: 3px 10px !important;
+                    font-size: 10.5px !important;
+                }
+            }
+        `;
+        document.head.appendChild(phoneLandscapeStyle);
+
+        window.addEventListener('orientationchange', () => {
+            setTimeout(resizeCanvasDisplay, 150);
+            setTimeout(resizeCanvasDisplay, 400);
+        });
+
         if (vcrGroup) {
             vcrGroup.appendChild(stakesBtn);
             vcrGroup.appendChild(barSoundBtn);
