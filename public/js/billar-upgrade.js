@@ -80,30 +80,34 @@
         function getAvailableArea() {
             const header = document.querySelector('header');
             const footer = document.querySelector('footer, .footer-grid, .footer-box');
-            const sidePanels = document.querySelectorAll('.side-panel, .left-panel, .right-panel');
+            const sidePanels = document.querySelectorAll('.side-panel-left, .side-panel-right, .side-panel, .left-panel, .right-panel');
 
-            const headerH = header ? header.getBoundingClientRect().height : 60;
-            const footerH = footer ? footer.getBoundingClientRect().height : 50;
+            const headerRect = header ? header.getBoundingClientRect() : null;
+            const footerRect = footer ? footer.getBoundingClientRect() : null;
+            const headerH = headerRect ? headerRect.height : 52;
+            const footerH = (footerRect && footerRect.height > 0) ? footerRect.height : 0;
 
             let sideW = 0;
-            sidePanels.forEach(p => { sideW += p.getBoundingClientRect().width; });
-            if (sideW === 0) sideW = 240;
+            sidePanels.forEach(p => {
+                const r = p.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) sideW += r.width;
+            });
 
             const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) <= 560;
             const minW = isSmallScreen ? 260 : 520;
             const minH = isSmallScreen ? 180 : 320;
             return {
-                availW: Math.max(minW, window.innerWidth - sideW - (isSmallScreen ? 12 : 24)),
-                availH: Math.max(minH, window.innerHeight - headerH - footerH - (isSmallScreen ? 6 : 10))
+                availW: Math.max(minW, window.innerWidth - sideW - (isSmallScreen ? 10 : 18)),
+                availH: Math.max(minH, window.innerHeight - headerH - footerH - (isSmallScreen ? 4 : 8))
             };
         }
 
-        // 1. SIZE INTERNAL FLOOR TO MATCH WIDESCREEN ASPECT RATIO
+        // 1. SIZE INTERNAL FLOOR WITH TIGHTER MARGINS SO THE TABLE IS LARGER / ZOOMED IN
         const { availW, availH } = getAvailableArea();
-        const FLOOR_MARGIN_Y = 140;
+        const FLOOR_MARGIN_Y = 78;
         const targetH = TABLE.HEIGHT + FLOOR_MARGIN_Y * 2;
         const idealW = Math.round(targetH * (availW / availH));
-        const FLOOR_MARGIN_X = Math.max(85, Math.round(((idealW - TABLE.WIDTH) / 2) * 0.55));
+        const FLOOR_MARGIN_X = Math.max(68, Math.min(115, Math.round(((idealW - TABLE.WIDTH) / 2) * 0.42)));
 
         const oldOffsetX = TABLE.OFFSET_X;
         const oldOffsetY = TABLE.OFFSET_Y;
@@ -6468,15 +6472,146 @@
             html:not(.bt-show-recording) .bt-rec-btn { display: none !important; }
             /* Hide Velocidad & Rebote Banda sliders from main bars (moved into ⚙️ Ajustes) */
             .bt-moved-to-settings { display: none !important; }
-            /* Compact, clean side scoreboards so they never overwhelm the table */
-            .side-panel-right { width: 92px !important; min-width: 92px !important; }
-            .side-panel-left { width: 118px !important; min-width: 118px !important; }
-            .side-score-card { padding: 5px 4px !important; }
-            .side-score-role { font-size: 7.5px !important; }
-            .side-score-name { font-size: 10.5px !important; }
-            .side-score-num { font-size: 20px !important; line-height: 1.1 !important; }
+            /* Unified side-by-side compact scoreboard (Jugador + Contrario together, bright names) */
+            .side-panel-right { display: none !important; }
+            .side-panel-left { width: 114px !important; min-width: 114px !important; }
+            #bt-unified-scoreboard {
+                position: fixed !important;
+                top: 70px;
+                left: 50% !important;
+                right: auto !important;
+                transform: translateX(-50%) !important;
+                width: auto !important;
+                z-index: 945;
+                display: flex;
+                align-items: stretch;
+                gap: 6px;
+                pointer-events: none;
+            }
+            #bt-unified-scoreboard .side-score-card {
+                display: flex !important;
+                flex-direction: row !important;
+                align-items: center !important;
+                gap: 7px !important;
+                padding: 3px 10px !important;
+                min-width: 108px;
+                border-radius: 7px !important;
+                background: rgba(18, 9, 4, 0.88) !important;
+                border: 1px solid rgba(201, 161, 74, 0.55) !important;
+                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+            }
+            #bt-unified-scoreboard .side-score-card.active-turn {
+                border-color: #7dff9b !important;
+                box-shadow: 0 0 10px rgba(125, 255, 155, 0.35);
+            }
+            #bt-unified-scoreboard .side-score-card.ai-active {
+                border-color: #ff9e9e !important;
+                box-shadow: 0 0 10px rgba(255, 130, 130, 0.35);
+            }
+            #bt-unified-scoreboard .side-score-role {
+                display: none !important;
+            }
+            #bt-unified-scoreboard .side-score-name {
+                font-size: 11.5px !important;
+                font-weight: 800 !important;
+                color: #fce7b2 !important;
+                opacity: 1 !important;
+                letter-spacing: 0.4px;
+            }
+            #bt-unified-scoreboard .side-score-num {
+                font-size: 17px !important;
+                font-weight: 900 !important;
+                color: #ffd700 !important;
+                line-height: 1 !important;
+                margin-left: auto;
+            }
+            html.bt-phone-landscape #bt-unified-scoreboard {
+                top: 34px !important;
+                transform: translateX(-50%) scale(0.82) !important;
+                transform-origin: top center;
+            }
+
+            /* Footer: smaller Potencia bubble on left, much wider status bubble on right (fixes iPad clipping) */
+            .footer-grid {
+                grid-template-columns: minmax(150px, 0.42fr) 1.58fr !important;
+                gap: 8px !important;
+            }
+            .footer-box {
+                overflow: hidden !important;
+                min-width: 0 !important;
+                padding: 4px 10px !important;
+            }
+            #status-text {
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                font-size: 11.5px !important;
+                line-height: 1.25 !important;
+            }
+            @media (max-width: 1366px), (pointer: coarse) {
+                /* Lock viewport on iPad/tablets/phones so bleeding text never causes screen jump/scroll */
+                html, body {
+                    height: 100dvh !important;
+                    max-height: 100dvh !important;
+                    overflow: hidden !important;
+                    overscroll-behavior: none !important;
+                    position: fixed !important;
+                    inset: 0 !important;
+                    width: 100% !important;
+                }
+                .footer-grid {
+                    height: 36px !important;
+                    max-height: 36px !important;
+                }
+                .footer-box {
+                    height: 36px !important;
+                    max-height: 36px !important;
+                    padding: 2px 8px !important;
+                }
+                .footer-box .help-hint,
+                .footer-box small {
+                    display: none !important;
+                }
+            }
         `;
         document.head.appendChild(cleanUiStyle);
+
+        // Reparent both scorecards into one unified side-by-side scoreboard
+        (function buildUnifiedScoreboard() {
+            const p1Card = document.getElementById('side-score-p1');
+            const aiCard = document.getElementById('side-score-ai');
+            if (!p1Card || !aiCard) return;
+            const unified = document.createElement('div');
+            unified.id = 'bt-unified-scoreboard';
+            unified.appendChild(p1Card);
+            unified.appendChild(aiCard);
+            document.body.appendChild(unified);
+
+            function posUnifiedScore() {
+                if (document.documentElement.classList.contains('bt-phone-landscape')) {
+                    unified.style.top = '34px';
+                    return;
+                }
+                const header = document.querySelector('header');
+                const hBottom = header ? Math.ceil(header.getBoundingClientRect().bottom) : 60;
+                unified.style.top = (hBottom + 4) + 'px';
+            }
+            posUnifiedScore();
+            setTimeout(posUnifiedScore, 250);
+            window.addEventListener('resize', posUnifiedScore);
+            document.addEventListener('fullscreenchange', () => setTimeout(posUnifiedScore, 120));
+
+            // Push Juegue Suave lamp slightly below the unified scoreboard so they never collide
+            const origPosJuegue = positionJuegueSign;
+            positionJuegueSign = function () {
+                origPosJuegue();
+                if (unified.offsetHeight > 0 && !document.documentElement.classList.contains('bt-phone-landscape')) {
+                    const uBottom = Math.ceil(unified.getBoundingClientRect().bottom);
+                    juegueSign.style.top = (uBottom + 2) + 'px';
+                }
+            };
+            setTimeout(positionJuegueSign, 300);
+        })();
 
         // Tag original recording buttons in .vcr-group so Settings can show/hide them
         if (vcrGroup) {
