@@ -181,6 +181,47 @@
                     height: 22px !important;
                 }
             }
+
+            /* Phone-only compact layout (does not affect PC or iPad) */
+            @media (max-width: 960px), (max-height: 500px) {
+                #bt-tv-wrap {
+                    transform: scale(0.56);
+                    transform-origin: top right;
+                    right: 54px !important;
+                }
+                #bt-tv-wrap.tv-big {
+                    transform: scale(0.74);
+                    transform-origin: top right;
+                }
+                #bt-spica-wrap {
+                    transform: scale(0.66);
+                    transform-origin: top left;
+                    left: 4px !important;
+                }
+                #bt-stakes-sign {
+                    display: none !important;
+                }
+                #bt-juegue-suave-sign {
+                    transform: translateX(-50%) scale(0.75);
+                    transform-origin: top center;
+                }
+                #bt-touch-power-wrap {
+                    right: 6px !important;
+                    bottom: 42px !important;
+                }
+                #bt-tp-track {
+                    height: 126px !important;
+                    width: 30px !important;
+                }
+                #bt-touch-fine-aim {
+                    bottom: 8px !important;
+                    gap: 6px !important;
+                }
+                .bt-tfa-btn {
+                    padding: 4px 10px !important;
+                    font-size: 11px !important;
+                }
+            }
         `;
         document.head.appendChild(ipadHeaderStyle);
 
