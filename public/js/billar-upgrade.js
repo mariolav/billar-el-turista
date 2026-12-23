@@ -144,14 +144,47 @@
             setTimeout(resizeCanvasDisplay, 250);
         });
 
-        // 3. SEPARADOR DE BANDA (Rail Spacer Tool)
-        const btn = document.createElement('button');
-        btn.id = 'btn-rail-spacer';
-        btn.type = 'button';
-        btn.innerHTML = '📏 Separar de Banda';
-        btn.title = 'Regla de bola pegada a la banda: separa la bola ligeramente del paño para poder tacar';
-        document.body.appendChild(btn);
+        // 2.5 REMOVE UNUSED "Mostrar Ruta" AND "Debug" CHECKBOXES FROM FOOTER
+        ['chk-show-path', 'chk-debug'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                const lbl = el.closest('label');
+                if (lbl) lbl.remove();
+                else el.remove();
+            }
+        });
 
+        // 2.6 IPAD / TABLET HEADER RESPONSIVE FIX (DOES NOT AFFECT PC > 1366px)
+        const ipadHeaderStyle = document.createElement('style');
+        ipadHeaderStyle.textContent = `
+            @media (max-width: 1366px), (pointer: coarse) {
+                header {
+                    height: auto !important;
+                    min-height: 52px !important;
+                    max-height: none !important;
+                    overflow: visible !important;
+                    padding: 4px 8px !important;
+                    gap: 4px 8px !important;
+                }
+                .header-title p {
+                    display: none !important;
+                }
+                .controls-top {
+                    gap: 4px !important;
+                    justify-content: flex-start !important;
+                }
+                .controls-top .btn-mode,
+                .controls-top .btn-reset,
+                .controls-top .ball-select {
+                    padding: 3px 6px !important;
+                    font-size: 9.5px !important;
+                    height: 22px !important;
+                }
+            }
+        `;
+        document.head.appendChild(ipadHeaderStyle);
+
+        // 3. SEPARADOR DE BANDA AUTOMÁTICO (Auto Rail Spacer)
         const RAIL_THRESHOLD = 18;
         const SPACER_OFFSET = 26;
 
@@ -170,12 +203,11 @@
             };
         }
 
-        btn.addEventListener('click', () => {
-            if (STATE.shotInProgress || STATE.aiThinking) return;
-            const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
+        function applyAutoRailSpacer(cue) {
             if (!cue) return;
-
             const prox = getRailProximity(cue);
+            if (!prox.nearLeft && !prox.nearRight && !prox.nearTop && !prox.nearBottom) return;
+
             let targetX = cue.x;
             let targetY = cue.y;
 
@@ -187,20 +219,14 @@
             const wouldOverlap = STATE.balls.some(b =>
                 b !== cue && Math.hypot(b.x - targetX, b.y - targetY) < (cue.r + b.r + 2)
             );
-            if (wouldOverlap) {
-                if (typeof setStatus === 'function') {
-                    setStatus('📏 No se puede separar: hay otra bola justo en el camino.');
-                }
-                return;
-            }
+            if (wouldOverlap) return;
 
             cue.x = targetX;
             cue.y = targetY;
-            btn.style.display = 'none';
             if (typeof setStatus === 'function') {
-                setStatus('📏 Separador de banda aplicado: bola despejada para tacar cómodo.');
+                setStatus('📏 Bola separada automáticamente de la banda para tacar cómodo.');
             }
-        });
+        }
 
         // 4. MALE VOICE ANNOUNCER (Points + spaced "Tira <nombre>")
         let voiceEnabled = true;
@@ -1941,12 +1967,17 @@
             checkAndAnnounceTurnChange();
             refreshClasesPinsBtn();
 
-            // B) Rail spacer button visibility
+            // B) Automatic rail spacer when cue ball stops frozen to a rail
             const canUseSpacer =
                 !STATE.shotInProgress &&
                 !STATE.aiThinking &&
                 !STATE.trickDemoRunning &&
                 !STATE.isInstantReplay &&
+                !STATE.isCharging &&
+                !STATE.isDragging &&
+                !STATE.waitingModeSelect &&
+                !STATE.arrimeActive &&
+                !matchWinnerShown &&
                 (
                     STATE.gameMode === 'carambola' ||
                     STATE.gameMode === 'casin' ||
@@ -1957,15 +1988,10 @@
                 ) &&
                 STATE.currentTurn === 'player';
 
-            if (!canUseSpacer) {
-                btn.style.display = 'none';
-            } else {
+            if (canUseSpacer) {
                 const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
-                if (!cue) {
-                    btn.style.display = 'none';
-                } else {
-                    const prox = getRailProximity(cue);
-                    btn.style.display = (prox.nearLeft || prox.nearRight || prox.nearTop || prox.nearBottom) ? 'flex' : 'none';
+                if (cue && Math.hypot(cue.vx || 0, cue.vy || 0) < 0.05) {
+                    applyAutoRailSpacer(cue);
                 }
             }
 
@@ -3648,24 +3674,24 @@
         stakesSignStyle.textContent = `
             #bt-stakes-sign {
                 position: fixed !important;
-                top: 124px;
-                left: 50% !important;
+                top: 76px;
+                left: 148px !important;
                 right: auto !important;
-                transform: translateX(-50%);
+                transform: none !important;
                 width: auto !important;
-                max-width: 260px !important;
+                max-width: 220px !important;
                 box-sizing: border-box !important;
                 z-index: 952;
                 cursor: pointer;
-                padding: 5px 12px;
-                border-radius: 8px;
+                padding: 3px 9px;
+                border-radius: 7px;
                 font-family: Inter, system-ui, -apple-system, sans-serif;
-                text-align: center;
+                text-align: left;
                 user-select: none;
                 transition: transform 0.12s ease, box-shadow 0.15s ease;
-                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
             }
-            #bt-stakes-sign:hover { transform: translateX(-50%) scale(1.03); }
+            #bt-stakes-sign:hover { transform: scale(1.03) !important; }
             #bt-stakes-sign.mode-purse {
                 background: linear-gradient(180deg, #3b2408 0%, #1c1003 100%);
                 border: 1.5px solid #f5d27a;
@@ -3697,16 +3723,10 @@
         document.body.appendChild(stakesSign);
 
         function positionStakesSign() {
-            const signEl = document.getElementById('bt-juegue-suave-sign');
-            if (signEl) {
-                const bottom = Math.ceil(signEl.getBoundingClientRect().bottom);
-                stakesSign.style.top = Math.max(118, bottom + 4) + 'px';
-                return;
-            }
             const header = document.querySelector('header');
             if (header) {
                 const bottom = Math.ceil(header.getBoundingClientRect().bottom);
-                stakesSign.style.top = Math.max(118, bottom + 48) + 'px';
+                stakesSign.style.top = Math.max(72, bottom + 6) + 'px';
             }
         }
         positionStakesSign();
@@ -5708,6 +5728,134 @@
             };
             window.finishTurn._classWrapped = true;
         }
+
+
+        // =========================================================
+        // 18. BEGINNER KEY-HINTS BAR (AUTO-HIDES AT SKILL >= 90%)
+        //     Gently spotlights one control group at a time for new players
+        // =========================================================
+        const hintStyle = document.createElement('style');
+        hintStyle.textContent = `
+            #bt-key-hints {
+                position: fixed !important;
+                bottom: 68px !important;
+                left: 50% !important;
+                right: auto !important;
+                transform: translateX(-50%) !important;
+                width: auto !important;
+                max-width: 94vw !important;
+                z-index: 955;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                padding: 4px 12px;
+                background: rgba(16, 8, 4, 0.90);
+                border: 1px solid rgba(201, 161, 74, 0.60);
+                border-radius: 999px;
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+                font-family: Inter, system-ui, -apple-system, sans-serif;
+                font-size: 10.5px;
+                color: #d7c099;
+                user-select: none;
+                white-space: nowrap;
+                overflow: hidden;
+            }
+            .bt-kh-item {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 2px 6px;
+                border-radius: 999px;
+                border: 1px solid transparent;
+                transition: background 0.35s ease, border-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease;
+            }
+            .bt-kh-item.glow {
+                background: rgba(245, 210, 122, 0.18);
+                border-color: rgba(245, 210, 122, 0.78);
+                color: #fff3c4;
+                box-shadow: 0 0 10px rgba(245, 210, 122, 0.35);
+            }
+            .bt-kh-item kbd {
+                display: inline-block;
+                padding: 1px 5px;
+                font-family: inherit;
+                font-size: 9.5px;
+                font-weight: 800;
+                color: #170c05;
+                background: linear-gradient(180deg, #f5d27a 0%, #c99b32 100%);
+                border: 1px solid #fff0b8;
+                border-radius: 4px;
+                line-height: 1.2;
+            }
+            .bt-kh-sep {
+                color: rgba(201, 161, 74, 0.4);
+                font-size: 10px;
+            }
+            #bt-kh-close {
+                background: transparent;
+                border: none;
+                color: #b8a386;
+                font-size: 11px;
+                cursor: pointer;
+                padding: 0 2px;
+                line-height: 1;
+            }
+            #bt-kh-close:hover { color: #f5d27a; }
+        `;
+        document.head.appendChild(hintStyle);
+
+        const keyHintsEl = document.createElement('div');
+        keyHintsEl.id = 'bt-key-hints';
+        keyHintsEl.innerHTML = `
+            <span class="bt-kh-item glow" data-kh="0"><kbd>←</kbd><kbd>→</kbd> Apuntar fino <span style="opacity:0.75;">(Shift: ultra)</span></span>
+            <span class="bt-kh-sep">•</span>
+            <span class="bt-kh-item" data-kh="1"><kbd>↑</kbd><kbd>↓</kbd> / <kbd>🖱️ Ruedita</kbd> Efecto <span style="opacity:0.75;">(Shift: Izq/Der)</span></span>
+            <span class="bt-kh-sep">•</span>
+            <span class="bt-kh-item" data-kh="2"><kbd>Q</kbd><kbd>E</kbd> Elevación (Massé)</span>
+            <span class="bt-kh-sep">•</span>
+            <span class="bt-kh-item" data-kh="3"><kbd>Esc</kbd> Cancelar • <kbd>Espacio</kbd> Pausa</span>
+            <button type="button" id="bt-kh-close" title="Ocultar ayuda en esta sesión">✕</button>
+        `;
+        document.body.appendChild(keyHintsEl);
+
+        let keyHintsDismissed = false;
+        let keyHintGlowIdx = 0;
+
+        const khCloseBtn = document.getElementById('bt-kh-close');
+        if (khCloseBtn) {
+            khCloseBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                keyHintsDismissed = true;
+                keyHintsEl.style.display = 'none';
+            });
+        }
+
+        function refreshKeyHintsVisibility() {
+            if (keyHintsDismissed) {
+                keyHintsEl.style.display = 'none';
+                return;
+            }
+            const skill = getCurrentPlayerSkill();
+            const isPlayableMode = STATE.gameMode === 'carambola' || STATE.gameMode === 'casin' || STATE.gameMode === 'pool' || STATE.gameMode === 'pool9';
+            const shouldShow =
+                skill < 90 &&
+                isPlayableMode &&
+                !STATE.waitingModeSelect &&
+                !STATE.shotInProgress &&
+                !matchWinnerShown &&
+                STATE.currentTurn === 'player';
+            keyHintsEl.style.display = shouldShow ? 'inline-flex' : 'none';
+        }
+
+        setInterval(refreshKeyHintsVisibility, 350);
+        setInterval(() => {
+            if (keyHintsEl.style.display === 'none') return;
+            const items = keyHintsEl.querySelectorAll('.bt-kh-item');
+            if (!items.length) return;
+            keyHintGlowIdx = (keyHintGlowIdx + 1) % items.length;
+            items.forEach((el, idx) => el.classList.toggle('glow', idx === keyHintGlowIdx));
+        }, 4200);
 
         if (vcrGroup) {
             vcrGroup.appendChild(stakesBtn);
