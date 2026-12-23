@@ -129,7 +129,18 @@
             }
         }
 
-        // 2. SCALE CANVAS TO FILL CENTER VIEWPORT (GUARANTEED ZERO-STRETCH)
+        // 2. SCALE CANVAS TO FILL CENTER VIEWPORT (GUARANTEED ZERO-STRETCH + LIVE ZOOM)
+        const ZOOM_KEY = 'bt_table_zoom';
+        let tableZoom = parseFloat(localStorage.getItem(ZOOM_KEY));
+        if (isNaN(tableZoom) || tableZoom < 0.8 || tableZoom > 2.2) tableZoom = 1.0;
+
+        function applyTableZoom() {
+            canvas.style.transformOrigin = 'center center';
+            canvas.style.transform = tableZoom === 1.0 ? '' : `scale(${tableZoom.toFixed(2)})`;
+            const lbl = document.getElementById('bt-zoom-val');
+            if (lbl) lbl.textContent = Math.round(tableZoom * 100) + '%';
+        }
+
         function resizeCanvasDisplay() {
             const container = canvas.parentElement;
             const area = getAvailableArea();
@@ -152,6 +163,7 @@
             canvas.style.height = h + 'px';
             canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
             canvas.style.flexShrink = '0';
+            applyTableZoom();
         }
 
         resizeCanvasDisplay();
@@ -6455,6 +6467,96 @@
         document.addEventListener('fullscreenchange', () => {
             setTimeout(syncPhoneOrientationLayout, 120);
         });
+
+
+        // =========================================================
+        // 20.5 LIVE TABLE ZOOM CONTROL (PHONE / TABLET)
+        //      Tap − / + to zoom the table uniformly (zero stretch) and see the exact %
+        // =========================================================
+        if (('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) {
+            const zoomStyle = document.createElement('style');
+            zoomStyle.textContent = `
+                #bt-zoom-pill {
+                    position: fixed !important;
+                    left: 6px !important;
+                    bottom: 6px !important;
+                    right: auto !important;
+                    width: auto !important;
+                    z-index: 980;
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 4px;
+                    padding: 3px 6px;
+                    background: rgba(18, 9, 4, 0.92);
+                    border: 1.5px solid #c9a14a;
+                    border-radius: 999px;
+                    box-shadow: 0 3px 12px rgba(0,0,0,0.75);
+                    font-family: Inter, system-ui, sans-serif;
+                    color: #f5d27a;
+                    user-select: none;
+                    touch-action: manipulation;
+                }
+                .bt-z-btn {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 50%;
+                    border: 1px solid rgba(201, 161, 74, 0.65);
+                    background: #2b170b;
+                    color: #f5d27a;
+                    font-size: 14px;
+                    font-weight: 900;
+                    line-height: 1;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    cursor: pointer;
+                    padding: 0;
+                }
+                .bt-z-btn:active {
+                    background: #c9a14a;
+                    color: #170c05;
+                }
+                #bt-zoom-val {
+                    min-width: 38px;
+                    text-align: center;
+                    font-size: 11px;
+                    font-weight: 800;
+                    color: #7dff9b;
+                    font-variant-numeric: tabular-nums;
+                    cursor: pointer;
+                }
+            `;
+            document.head.appendChild(zoomStyle);
+
+            const zoomPill = document.createElement('div');
+            zoomPill.id = 'bt-zoom-pill';
+            zoomPill.innerHTML = `
+                <span style="font-size:11px;">🔍</span>
+                <button type="button" class="bt-z-btn" id="bt-zoom-out" title="Alejar mesa">−</button>
+                <span id="bt-zoom-val" title="Tocá para volver a 100%">${Math.round(tableZoom * 100)}%</span>
+                <button type="button" class="bt-z-btn" id="bt-zoom-in" title="Acercar mesa">+</button>
+            `;
+            document.body.appendChild(zoomPill);
+
+            function setTableZoom(newZoom) {
+                tableZoom = Math.max(0.8, Math.min(2.2, Math.round(newZoom * 20) / 20));
+                localStorage.setItem(ZOOM_KEY, tableZoom.toFixed(2));
+                applyTableZoom();
+            }
+
+            document.getElementById('bt-zoom-out').addEventListener('click', (e) => {
+                e.stopPropagation();
+                setTableZoom(tableZoom - 0.05);
+            });
+            document.getElementById('bt-zoom-in').addEventListener('click', (e) => {
+                e.stopPropagation();
+                setTableZoom(tableZoom + 0.05);
+            });
+            document.getElementById('bt-zoom-val').addEventListener('click', (e) => {
+                e.stopPropagation();
+                setTableZoom(1.0);
+            });
+        }
 
         // =========================================================
         // 21. CLEAN TABLE UI + ⚙️ AJUSTES (SETTINGS) MODAL
