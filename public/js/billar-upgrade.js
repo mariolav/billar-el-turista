@@ -133,12 +133,16 @@
         const ZOOM_KEY = 'bt_table_zoom';
         const OFFX_KEY = 'bt_table_offx';
         const OFFY_KEY = 'bt_table_offy';
+        const _isPhoneInit = (('ontouchstart' in window) || (navigator.maxTouchPoints > 0)) && Math.min(window.screen ? window.screen.width : window.innerWidth, window.screen ? window.screen.height : window.innerHeight) <= 540;
+        const DEFAULT_ZOOM = _isPhoneInit ? 1.50 : 1.0;
+        const DEFAULT_OFFX = _isPhoneInit ? -90 : 0;
+        const DEFAULT_OFFY = _isPhoneInit ? -40 : 0;
         let tableZoom = parseFloat(localStorage.getItem(ZOOM_KEY));
-        if (isNaN(tableZoom) || tableZoom < 0.7 || tableZoom > 2.2) tableZoom = 1.0;
+        if (isNaN(tableZoom) || tableZoom < 0.7 || tableZoom > 2.2) tableZoom = DEFAULT_ZOOM;
         let tableOffX = parseInt(localStorage.getItem(OFFX_KEY), 10);
-        if (isNaN(tableOffX)) tableOffX = 0;
+        if (isNaN(tableOffX)) tableOffX = DEFAULT_OFFX;
         let tableOffY = parseInt(localStorage.getItem(OFFY_KEY), 10);
-        if (isNaN(tableOffY)) tableOffY = 0;
+        if (isNaN(tableOffY)) tableOffY = DEFAULT_OFFY;
 
         function applyTableZoom() {
             canvas.style.transformOrigin = 'center center';
@@ -4258,13 +4262,67 @@
         const spicaStatusEl = document.getElementById('bt-spica-status');
         const spicaHumSlider = document.getElementById('bt-spica-hum-slider');
 
+        let spicaPos = null;
+        try {
+            const sp = JSON.parse(localStorage.getItem('bt_spica_pos') || 'null');
+            if (sp && typeof sp.x === 'number' && typeof sp.y === 'number') spicaPos = sp;
+        } catch (e) {}
+
         function positionSpicaRadio() {
+            if (spicaPos) {
+                const x = Math.max(4, Math.min(window.innerWidth - 60, spicaPos.x));
+                const y = Math.max(36, Math.min(window.innerHeight - 50, spicaPos.y));
+                spicaWrap.style.setProperty('left', x + 'px', 'important');
+                spicaWrap.style.setProperty('top', y + 'px', 'important');
+                return;
+            }
+            if (document.documentElement.classList.contains('bt-phone-landscape')) {
+                spicaWrap.style.setProperty('left', '6px', 'important');
+                spicaWrap.style.setProperty('top', '56px', 'important');
+                return;
+            }
             const header = document.querySelector('header');
             if (header) {
                 const bottom = Math.ceil(header.getBoundingClientRect().bottom);
-                spicaWrap.style.top = Math.max(72, bottom + 6) + 'px';
+                spicaWrap.style.setProperty('top', Math.max(82, bottom + 14) + 'px', 'important');
             }
         }
+
+        // Make Spica Radio draggable (press & drag to move, double-click to reset)
+        (function makeSpicaDraggable() {
+            let dragging = false, moved = false, startX = 0, startY = 0, offX = 0, offY = 0;
+            spicaWrap.style.touchAction = 'none';
+            spicaWrap.addEventListener('pointerdown', (e) => {
+                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON')) return;
+                dragging = true; moved = false;
+                const r = spicaWrap.getBoundingClientRect();
+                startX = e.clientX; startY = e.clientY;
+                offX = e.clientX - r.left; offY = e.clientY - r.top;
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!dragging) return;
+                if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) moved = true;
+                if (!moved) return;
+                spicaPos = { x: e.clientX - offX, y: e.clientY - offY };
+                positionSpicaRadio();
+            });
+            window.addEventListener('pointerup', () => {
+                if (!dragging) return;
+                dragging = false;
+                if (moved && spicaPos) {
+                    try { localStorage.setItem('bt_spica_pos', JSON.stringify(spicaPos)); } catch (e) {}
+                    // Suppress click toggle right after dragging
+                    spicaWrap._justDragged = true;
+                    setTimeout(() => { spicaWrap._justDragged = false; }, 120);
+                }
+            });
+            spicaWrap.addEventListener('dblclick', (e) => {
+                e.stopPropagation();
+                spicaPos = null;
+                localStorage.removeItem('bt_spica_pos');
+                positionSpicaRadio();
+            });
+        })();
         positionSpicaRadio();
         setTimeout(positionSpicaRadio, 250);
         window.addEventListener('resize', positionSpicaRadio);
@@ -4635,6 +4693,7 @@
 
         function toggleSpicaRadio(e) {
             e.stopPropagation();
+            if (spicaWrap._justDragged) return;
             spicaOn = !spicaOn;
             localStorage.setItem('bt_spica_on', spicaOn ? '1' : '0');
             refreshSpicaUI();
@@ -6377,18 +6436,30 @@
                 height: 20px !important;
                 white-space: nowrap !important;
             }
-            html.bt-phone-landscape footer,
-            html.bt-phone-landscape .footer-grid,
-            html.bt-phone-landscape .footer-box,
+            html.bt-phone-landscape:not(.bt-show-phone-footer) footer,
+            html.bt-phone-landscape:not(.bt-show-phone-footer) .footer-grid,
+            html.bt-phone-landscape:not(.bt-show-phone-footer) .footer-box,
             html.bt-phone-landscape .side-panel-right,
             html.bt-phone-landscape .pizarron-chicotazo,
             html.bt-phone-landscape .pizarron-menu,
-            html.bt-phone-landscape #side-score-ai,
-            html.bt-phone-landscape #side-score-p1,
             html.bt-phone-landscape #bt-juegue-suave-sign,
             html.bt-phone-landscape #bt-stakes-sign,
             html.bt-phone-landscape #bt-key-hints {
                 display: none !important;
+            }
+            html.bt-phone-landscape.bt-show-phone-footer .footer-grid {
+                height: 24px !important;
+                max-height: 24px !important;
+                grid-template-columns: 0px 1fr !important;
+                gap: 0 !important;
+            }
+            html.bt-phone-landscape.bt-show-phone-footer .footer-box:first-child {
+                display: none !important;
+            }
+            html.bt-phone-landscape.bt-show-phone-footer .footer-box {
+                height: 24px !important;
+                max-height: 24px !important;
+                padding: 1px 8px !important;
             }
             html.bt-phone-landscape .side-panel-left {
                 width: 82px !important;
@@ -6410,8 +6481,8 @@
             html.bt-phone-landscape #bt-spica-wrap {
                 transform: scale(0.54) !important;
                 transform-origin: top left !important;
-                left: 4px !important;
-                top: 36px !important;
+                left: 6px;
+                top: 56px;
             }
             html.bt-phone-landscape #bt-tv-wrap {
                 transform: scale(0.45) !important;
@@ -6679,7 +6750,7 @@
         document.getElementById('bt-move-down').addEventListener('click', (e) => { e.stopPropagation(); tableOffY += 10; saveArrangeValues(); });
         document.getElementById('bt-arrange-reset').addEventListener('click', (e) => {
             e.stopPropagation();
-            tableZoom = 1.0; tableOffX = 0; tableOffY = 0;
+            tableZoom = DEFAULT_ZOOM; tableOffX = DEFAULT_OFFX; tableOffY = DEFAULT_OFFY;
             saveArrangeValues();
         });
         document.getElementById('bt-arrange-save').addEventListener('click', (e) => {
@@ -6713,16 +6784,20 @@
             #bt-unified-scoreboard {
                 position: fixed !important;
                 top: 70px;
-                left: 50% !important;
+                left: 50%;
                 right: auto !important;
-                transform: translateX(-50%) !important;
+                transform: translateX(-50%);
                 width: auto !important;
                 z-index: 945;
                 display: flex;
                 align-items: stretch;
                 gap: 6px;
-                pointer-events: none;
+                pointer-events: auto;
+                cursor: grab;
+                touch-action: none;
+                user-select: none;
             }
+            #bt-unified-scoreboard:active { cursor: grabbing; }
             #bt-unified-scoreboard .side-score-card {
                 display: flex !important;
                 flex-direction: row !important;
@@ -6822,15 +6897,60 @@
             unified.appendChild(aiCard);
             document.body.appendChild(unified);
 
+            let scorePos = null;
+            try {
+                const sp = JSON.parse(localStorage.getItem('bt_score_pos') || 'null');
+                if (sp && typeof sp.x === 'number' && typeof sp.y === 'number') scorePos = sp;
+            } catch (e) {}
+
             function posUnifiedScore() {
+                if (scorePos) {
+                    const x = Math.max(4, Math.min(window.innerWidth - 140, scorePos.x));
+                    const y = Math.max(32, Math.min(window.innerHeight - 36, scorePos.y));
+                    unified.style.setProperty('left', x + 'px', 'important');
+                    unified.style.setProperty('top', y + 'px', 'important');
+                    unified.style.setProperty('transform', document.documentElement.classList.contains('bt-phone-landscape') ? 'scale(0.82)' : 'none', 'important');
+                    return;
+                }
+                unified.style.setProperty('left', '50%', 'important');
+                unified.style.setProperty('transform', document.documentElement.classList.contains('bt-phone-landscape') ? 'translateX(-50%) scale(0.82)' : 'translateX(-50%)', 'important');
                 if (document.documentElement.classList.contains('bt-phone-landscape')) {
-                    unified.style.top = '34px';
+                    unified.style.setProperty('top', '34px', 'important');
                     return;
                 }
                 const header = document.querySelector('header');
                 const hBottom = header ? Math.ceil(header.getBoundingClientRect().bottom) : 60;
-                unified.style.top = (hBottom + 4) + 'px';
+                unified.style.setProperty('top', (hBottom + 4) + 'px', 'important');
             }
+
+            // Make Scoreboard draggable (double-click to re-center)
+            let sDrag = false, sOffX = 0, sOffY = 0;
+            unified.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                sDrag = true;
+                const r = unified.getBoundingClientRect();
+                sOffX = e.clientX - r.left;
+                sOffY = e.clientY - r.top;
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!sDrag) return;
+                scorePos = { x: e.clientX - sOffX, y: e.clientY - sOffY };
+                posUnifiedScore();
+            });
+            window.addEventListener('pointerup', () => {
+                if (!sDrag) return;
+                sDrag = false;
+                if (scorePos) {
+                    try { localStorage.setItem('bt_score_pos', JSON.stringify(scorePos)); } catch (e) {}
+                }
+            });
+            unified.addEventListener('dblclick', (e) => {
+                e.stopPropagation();
+                scorePos = null;
+                localStorage.removeItem('bt_score_pos');
+                posUnifiedScore();
+            });
             posUnifiedScore();
             setTimeout(posUnifiedScore, 250);
             window.addEventListener('resize', posUnifiedScore);
@@ -6881,9 +7001,11 @@
 
         let showRecording = localStorage.getItem('bt_show_recording') === '1';
         let showCafeSign = localStorage.getItem('bt_show_cafe_sign') === '1';
+        let showPhoneFooter = localStorage.getItem('bt_show_phone_footer') === '1';
         function applyUiSettingsClasses() {
             document.documentElement.classList.toggle('bt-show-recording', showRecording);
             document.documentElement.classList.toggle('bt-show-cafe-sign', showCafeSign);
+            document.documentElement.classList.toggle('bt-show-phone-footer', showPhoneFooter);
             resizeCanvasDisplay();
         }
         applyUiSettingsClasses();
@@ -6934,6 +7056,10 @@
                         <input type="checkbox" id="bt-set-show-cafe" style="accent-color:#d4af37;width:15px;height:15px;">
                         <span>☕ Mostrar cartel "El Turista" (Café con leche, etc.)</span>
                     </label>
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;">
+                        <input type="checkbox" id="bt-set-show-phone-footer" style="accent-color:#d4af37;width:15px;height:15px;">
+                        <span>💬 Mostrar barra de avisos abajo (teléfono)</span>
+                    </label>
                     <hr style="border:none;border-top:1px solid rgba(201,161,74,0.25);margin:2px 0;">
                     <div>
                         <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
@@ -6981,6 +7107,8 @@
             if (recCb) recCb.checked = showRecording;
             const cafeCb = document.getElementById('bt-set-show-cafe');
             if (cafeCb) cafeCb.checked = showCafeSign;
+            const pfCb = document.getElementById('bt-set-show-phone-footer');
+            if (pfCb) pfCb.checked = showPhoneFooter;
             const spVolSlider = document.getElementById('bt-set-spica-vol-slider');
             const spVolVal = document.getElementById('bt-set-spica-vol-val');
             const spPct = Math.round((spicaHumLevel || 0) * 100);
@@ -7031,6 +7159,11 @@
             localStorage.setItem('bt_show_cafe_sign', showCafeSign ? '1' : '0');
             applyUiSettingsClasses();
         });
+        document.getElementById('bt-set-show-phone-footer').addEventListener('change', (e) => {
+            showPhoneFooter = !!e.target.checked;
+            localStorage.setItem('bt_show_phone_footer', showPhoneFooter ? '1' : '0');
+            applyUiSettingsClasses();
+        });
         document.getElementById('bt-set-spica-vol-slider').addEventListener('input', (e) => {
             const pct = parseInt(e.target.value, 10) || 0;
             spicaHumLevel = pct / 100;
@@ -7060,13 +7193,25 @@
             settingsOverlay.style.display = 'flex';
         });
 
+        // Style Fullscreen button so it is prominent & easy to tap
+        fsBtn.style.cssText = 'background:linear-gradient(180deg,#f1cf68 0%,#c4972a 100%) !important;color:#170c05 !important;border:1.5px solid #fff0b8 !important;font-weight:900 !important;padding:2px 8px !important;box-shadow:0 0 8px rgba(245,210,122,0.45);';
+        settingsBtn.style.cssText = 'background:#3b210e !important;border:1.5px solid #d4af37 !important;font-weight:800 !important;padding:2px 7px !important;';
+
+        const controlsTopEl = document.querySelector('.controls-top');
+        if (controlsTopEl) {
+            // Place Settings & Fullscreen on the far LEFT so phones & tablets never have to scroll for them
+            controlsTopEl.insertBefore(fsBtn, controlsTopEl.firstChild);
+            controlsTopEl.insertBefore(settingsBtn, controlsTopEl.firstChild);
+        } else if (vcrGroup) {
+            vcrGroup.appendChild(settingsBtn);
+            vcrGroup.appendChild(fsBtn);
+        }
+
         if (vcrGroup) {
             vcrGroup.appendChild(stakesBtn);
             vcrGroup.appendChild(barMenuBtn);
             vcrGroup.appendChild(startModeBtn);
             vcrGroup.appendChild(rulesBtn);
-            vcrGroup.appendChild(settingsBtn);
-            vcrGroup.appendChild(fsBtn);
         } else {
             rulesBtn.style.cssText = 'position:fixed;bottom:58px;right:54px;z-index:950;';
             fsBtn.style.cssText = 'position:fixed;bottom:58px;right:126px;z-index:950;';
