@@ -1079,7 +1079,11 @@
                     drawPool9TargetHighlight();
                     return;
                 }
+                const touchPull = !!window._btTouchPowerDragging;
+                const prevCharging = STATE.isCharging;
+                if (touchPull) STATE.isCharging = true;
                 const out = origDraw.apply(this, arguments);
+                if (touchPull) STATE.isCharging = prevCharging;
                 if (typeof arrimeActive !== 'undefined' && arrimeActive) drawArrimeVisualGuide();
                 drawPool9TargetHighlight();
                 return out;
@@ -6129,6 +6133,7 @@
                 e.preventDefault();
                 e.stopPropagation();
                 touchPowerDragging = true;
+                window._btTouchPowerDragging = true;
                 STATE.aimLocked = true;
                 STATE.isCharging = false; // Manual slider controls power directly
                 const rect = tpTrack.getBoundingClientRect();
@@ -6148,6 +6153,7 @@
             function finishTouchPower(cancel) {
                 if (!touchPowerDragging) return;
                 touchPowerDragging = false;
+                window._btTouchPowerDragging = false;
                 STATE.aimLocked = false;
                 const finalPower = STATE.power;
                 const shouldShoot = !cancel && touchPowerRatio >= 0.04 && canTouchShootNow();
