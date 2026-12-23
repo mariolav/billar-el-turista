@@ -215,18 +215,65 @@ class Ball {
             ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
             ctx.clip();
 
+            // Base color fill
+            ctx.fillStyle = pColor;
+            ctx.fillRect(this.x - this.r, this.y - this.r, this.r * 2, this.r * 2);
+
+            // 3D spinning ivory polar caps for striped balls (9-15)
             if (isStripe) {
-                // Ivory/white base with colored center stripe
+                const caps = [this.uy, { x: -this.uy.x, y: -this.uy.y, z: -this.uy.z }];
                 ctx.fillStyle = '#f5f1e6';
-                ctx.fillRect(this.x - this.r, this.y - this.r, this.r * 2, this.r * 2);
-                ctx.fillStyle = pColor;
-                ctx.fillRect(this.x - this.r, this.y - this.r * 0.56, this.r * 2, this.r * 1.12);
-            } else {
-                ctx.fillStyle = pColor;
-                ctx.fillRect(this.x - this.r, this.y - this.r, this.r * 2, this.r * 2);
+                for (const cap of caps) {
+                    if (cap.z <= -0.35) continue;
+                    const cx = this.x + cap.x * this.r * 0.78;
+                    const cy = this.y + cap.y * this.r * 0.78;
+                    const ang = Math.atan2(cap.y, cap.x);
+                    const rx = this.r * 0.68 * Math.max(0.28, Math.abs(cap.z));
+                    const ry = this.r * 0.68;
+                    ctx.save();
+                    ctx.translate(cx, cy);
+                    ctx.rotate(ang);
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
             }
 
-            // 3D sphere shading overlay
+            // 3D spinning white number circles on both opposite sides (+uz and -uz)
+            const numAxes = [
+                { v: this.uz, flip: 1 },
+                { v: { x: -this.uz.x, y: -this.uz.y, z: -this.uz.z }, flip: -1 }
+            ];
+            const spinRot = Math.atan2(this.ux.y, this.ux.x);
+            for (const item of numAxes) {
+                const v = item.v;
+                if (v.z <= 0.12) continue;
+                const px = this.x + v.x * this.r * 0.76;
+                const py = this.y + v.y * this.r * 0.76;
+                const radAngle = Math.atan2(v.y, v.x);
+                const foreshorten = Math.max(0.24, v.z);
+
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.rotate(radAngle);
+                ctx.scale(foreshorten, 1);
+                ctx.rotate(-radAngle + spinRot + (item.flip < 0 ? Math.PI : 0));
+
+                ctx.beginPath();
+                ctx.arc(0, 0, this.r * 0.46, 0, Math.PI * 2);
+                ctx.fillStyle = '#faf7f0';
+                ctx.fill();
+
+                ctx.fillStyle = '#111111';
+                ctx.font = `bold ${Math.round(this.r * 0.74)}px Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(String(this.poolNum), 0, 0.5);
+                ctx.restore();
+            }
+
+            // 3D sphere shading overlay (on top of stripe & number for glossy resin look)
             const shade = ctx.createRadialGradient(
                 this.x - this.r * 0.32, this.y - this.r * 0.32, this.r * 0.08,
                 this.x, this.y, this.r
@@ -237,16 +284,6 @@ class Ball {
             ctx.fillStyle = shade;
             ctx.fillRect(this.x - this.r, this.y - this.r, this.r * 2, this.r * 2);
 
-            // White number circle + number
-            ctx.beginPath();
-            ctx.arc(this.x, this.y, this.r * 0.48, 0, Math.PI * 2);
-            ctx.fillStyle = '#faf7f0';
-            ctx.fill();
-            ctx.fillStyle = '#111111';
-            ctx.font = `bold ${Math.round(this.r * 0.78)}px Inter, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(String(this.poolNum), this.x, this.y + 0.6);
             ctx.restore();
             ctx.restore();
             return;

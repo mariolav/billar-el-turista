@@ -977,6 +977,63 @@
             c.restore();
         }
 
+        function drawPool9TargetHighlight() {
+            if (STATE.gameMode !== 'pool9' || STATE.shotInProgress || STATE.poolGameOver || !Array.isArray(STATE.balls)) return;
+            let lowest = null;
+            for (const b of STATE.balls) {
+                if (b && b.poolNum !== null && b.poolNum > 0) {
+                    if (!lowest || b.poolNum < lowest.poolNum) lowest = b;
+                }
+            }
+            if (!lowest) return;
+
+            const c = canvas.getContext('2d');
+            if (!c) return;
+            const t = performance.now() * 0.005;
+            const pulse = 0.5 + 0.5 * Math.sin(t);
+            const bounce = Math.sin(t * 1.4) * 3.5;
+
+            c.save();
+
+            // Pulsing golden halo ring around the target ball
+            c.beginPath();
+            c.arc(lowest.x, lowest.y, lowest.r + 4.5 + pulse * 2.5, 0, Math.PI * 2);
+            c.strokeStyle = `rgba(255, 215, 0, ${0.65 + pulse * 0.35})`;
+            c.lineWidth = 2.4;
+            c.stroke();
+
+            // Bouncing downward arrow + "#N" badge above the target ball
+            const tipY = lowest.y - lowest.r - 9 + bounce;
+            c.fillStyle = '#ffd700';
+            c.strokeStyle = '#180c04';
+            c.lineWidth = 1.5;
+            c.beginPath();
+            c.moveTo(lowest.x, tipY);
+            c.lineTo(lowest.x - 6, tipY - 8);
+            c.lineTo(lowest.x + 6, tipY - 8);
+            c.closePath();
+            c.fill();
+            c.stroke();
+
+            const badgeY = tipY - 21;
+            c.fillStyle = 'rgba(20, 10, 4, 0.88)';
+            c.strokeStyle = '#ffd700';
+            c.lineWidth = 1.2;
+            c.beginPath();
+            if (c.roundRect) c.roundRect(lowest.x - 14, badgeY - 8, 28, 16, 4);
+            else c.rect(lowest.x - 14, badgeY - 8, 28, 16);
+            c.fill();
+            c.stroke();
+
+            c.fillStyle = '#ffd700';
+            c.font = 'bold 11px Inter, system-ui, sans-serif';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText('#' + lowest.poolNum, lowest.x, badgeY + 0.5);
+
+            c.restore();
+        }
+
         // Hide AI cue during draw() while voice announcement is still speaking + track Arrime left-rail bounce
         if (typeof window.draw === 'function' && !window.draw._voiceCueWrapped) {
             const origDraw = window.draw;
@@ -993,10 +1050,12 @@
                     origDraw.apply(this, arguments);
                     STATE.aiCueVisible = true;
                     if (typeof arrimeActive !== 'undefined' && arrimeActive) drawArrimeVisualGuide();
+                    drawPool9TargetHighlight();
                     return;
                 }
                 const out = origDraw.apply(this, arguments);
                 if (typeof arrimeActive !== 'undefined' && arrimeActive) drawArrimeVisualGuide();
+                drawPool9TargetHighlight();
                 return out;
             };
             window.draw._voiceCueWrapped = true;
