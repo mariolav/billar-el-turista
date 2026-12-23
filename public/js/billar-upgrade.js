@@ -4810,7 +4810,7 @@
             }
             #bt-tv-fav-btn {
                 display: none;
-                padding: 2px 6px;
+                padding: 3px 8px;
                 font-size: 11px;
                 line-height: 1;
                 border-radius: 4px;
@@ -4818,6 +4818,11 @@
                 background: #2b170b;
                 color: #c8b596;
                 cursor: pointer;
+            }
+            @media (pointer: coarse) {
+                #bt-tv-power-btn { padding: 4px 8px !important; }
+                #bt-tv-fav-btn { padding: 4px 9px !important; }
+                #bt-tv-scan-btn { padding: 4px 8px !important; }
             }
             #bt-tv-wrap.tv-on #bt-tv-fav-btn { display: inline-block; }
             #bt-tv-fav-btn.is-fav {
@@ -4971,11 +4976,10 @@
                     <div class="bt-tv-crt-scan"></div>
                 </div>
                 <div class="bt-tv-controls">
-                    <div style="display:flex;align-items:center;gap:4px;">
+                    <div style="display:flex;align-items:center;gap:10px;">
                         <button type="button" id="bt-tv-power-btn">OFF</button>
-                        <button type="button" id="bt-tv-fav-btn" title="Agregar o quitar de Favoritos">☆</button>
+                        <button type="button" id="bt-tv-fav-btn" title="Agregar o quitar de Favoritos" style="margin-left:2px;">☆</button>
                         <button type="button" id="bt-tv-scan-btn" title="Sintonizador OTA: escanear canales y ocultar los que no funcionan">📡</button>
-                        <button type="button" id="bt-tv-unblock-btn" title="Restaurar canales ocultos/bloqueados" style="display:none;padding:2px 5px;font-size:10px;line-height:1;border-radius:4px;border:1px solid rgba(201,161,74,0.45);background:#2b170b;color:#c8b596;cursor:pointer;">↺</button>
                     </div>
                     <div style="display:flex;align-items:center;gap:3px;">
                         <span style="font-size:8px;color:#f5d27a;">🔊</span>
@@ -5004,7 +5008,6 @@
         const tvScanBtn = document.getElementById('bt-tv-scan-btn');
         const tvScanBarWrap = document.getElementById('bt-tv-scan-bar-wrap');
         const tvScanBarFill = document.getElementById('bt-tv-scan-bar-fill');
-        const tvUnblockBtn = document.getElementById('bt-tv-unblock-btn');
         const tvChanBtn = document.getElementById('bt-tv-chan-btn');
         const tvChanBtnLabel = document.getElementById('bt-tv-chan-btn-label');
         const tvChanMenu = document.getElementById('bt-tv-chan-menu');
@@ -5113,11 +5116,7 @@
                 });
             }
 
-            if (tvUnblockBtn) {
-                const blkCount = tvBlockedUrls.size;
-                tvUnblockBtn.style.display = (tvOn && blkCount > 0) ? 'inline-block' : 'none';
-                tvUnblockBtn.title = `Restaurar ${blkCount} canal(es) ocultos por bloqueo/offline`;
-            }
+
             refreshTvFavBtn();
         }
 
@@ -5577,15 +5576,7 @@
 
 
 
-        if (tvUnblockBtn) {
-            tvUnblockBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                tvBlockedUrls.clear();
-                saveTvBlocked();
-                renderTvChannelDropdown();
-                if (tvStatusMsg) tvStatusMsg.textContent = '↺ Canales ocultos restaurados';
-            });
-        }
+
 
         if (tvFavBtn) {
             tvFavBtn.addEventListener('click', (e) => {
@@ -5856,6 +5847,327 @@
             keyHintGlowIdx = (keyHintGlowIdx + 1) % items.length;
             items.forEach((el, idx) => el.classList.toggle('glow', idx === keyHintGlowIdx));
         }, 4200);
+
+
+        // =========================================================
+        // 19. TOUCH MODE (iPAD & ANDROID TABLET) — ZERO IMPACT ON PC
+        //     - 1-finger drag on felt aims el taco smoothly (never misfires)
+        //     - ◀ / ▶ fine-aim thumb buttons
+        //     - Vertical Pull-Back Power Bar (drag down to charge, release to shoot, drag to 0% to cancel)
+        // =========================================================
+        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        if (isTouchDevice) {
+            const touchStyle = document.createElement('style');
+            touchStyle.textContent = `
+                #bt-touch-power-wrap {
+                    position: fixed !important;
+                    right: 12px !important;
+                    bottom: 84px !important;
+                    left: auto !important;
+                    width: 44px !important;
+                    z-index: 970;
+                    display: none;
+                    flex-direction: column;
+                    align-items: center;
+                    gap: 5px;
+                    user-select: none;
+                    touch-action: none;
+                    font-family: Inter, system-ui, sans-serif;
+                }
+                .bt-tp-label {
+                    font-size: 9px;
+                    font-weight: 800;
+                    color: #f5d27a;
+                    background: rgba(18, 9, 4, 0.9);
+                    border: 1px solid rgba(201, 161, 74, 0.55);
+                    border-radius: 5px;
+                    padding: 2px 5px;
+                    text-align: center;
+                    white-space: nowrap;
+                }
+                #bt-tp-track {
+                    position: relative;
+                    width: 34px;
+                    height: 170px;
+                    border-radius: 17px;
+                    background: linear-gradient(180deg, rgba(20,10,5,0.92) 0%, rgba(45,20,8,0.94) 100%);
+                    border: 2px solid #c9a14a;
+                    box-shadow: 0 6px 18px rgba(0,0,0,0.75), inset 0 0 10px rgba(0,0,0,0.8);
+                    overflow: hidden;
+                    touch-action: none;
+                }
+                #bt-tp-fill {
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    height: 0%;
+                    background: linear-gradient(180deg, #7dff9b 0%, #f5d27a 55%, #ff5c5c 100%);
+                    pointer-events: none;
+                }
+                #bt-tp-knob {
+                    position: absolute;
+                    left: 3px;
+                    right: 3px;
+                    top: 4px;
+                    height: 28px;
+                    border-radius: 12px;
+                    background: linear-gradient(180deg, #f5d27a 0%, #b8861e 100%);
+                    border: 1.5px solid #fff3c4;
+                    box-shadow: 0 2px 6px rgba(0,0,0,0.65);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-size: 13px;
+                    color: #170c05;
+                    font-weight: 900;
+                    pointer-events: none;
+                }
+                #bt-touch-fine-aim {
+                    position: fixed !important;
+                    left: 50% !important;
+                    bottom: 66px !important;
+                    right: auto !important;
+                    transform: translateX(-50%) !important;
+                    width: auto !important;
+                    z-index: 970;
+                    display: none;
+                    align-items: center;
+                    gap: 10px;
+                    user-select: none;
+                    touch-action: none;
+                    font-family: Inter, system-ui, sans-serif;
+                }
+                .bt-tfa-btn {
+                    padding: 6px 14px;
+                    font-size: 13px;
+                    font-weight: 800;
+                    color: #f5d27a;
+                    background: rgba(20, 10, 5, 0.90);
+                    border: 1.5px solid #c9a14a;
+                    border-radius: 999px;
+                    box-shadow: 0 3px 10px rgba(0,0,0,0.65);
+                    touch-action: none;
+                }
+                .bt-tfa-btn:active {
+                    background: #c9a14a;
+                    color: #170c05;
+                }
+            `;
+            document.head.appendChild(touchStyle);
+
+            const tpWrap = document.createElement('div');
+            tpWrap.id = 'bt-touch-power-wrap';
+            tpWrap.innerHTML = `
+                <div class="bt-tp-label" id="bt-tp-pct">TIRAR</div>
+                <div id="bt-tp-track">
+                    <div id="bt-tp-fill"></div>
+                    <div id="bt-tp-knob">🎱</div>
+                </div>
+            `;
+            document.body.appendChild(tpWrap);
+
+            const tfaWrap = document.createElement('div');
+            tfaWrap.id = 'bt-touch-fine-aim';
+            tfaWrap.innerHTML = `
+                <button type="button" class="bt-tfa-btn" id="bt-tfa-left">◀ Fino</button>
+                <button type="button" class="bt-tfa-btn" id="bt-tfa-right">Fino ▶</button>
+            `;
+            document.body.appendChild(tfaWrap);
+
+            const tpTrack = document.getElementById('bt-tp-track');
+            const tpFill = document.getElementById('bt-tp-fill');
+            const tpKnob = document.getElementById('bt-tp-knob');
+            const tpPct = document.getElementById('bt-tp-pct');
+            const tfaLeft = document.getElementById('bt-tfa-left');
+            const tfaRight = document.getElementById('bt-tfa-right');
+
+            function canTouchShootNow() {
+                const isPlayable =
+                    STATE.gameMode === 'carambola' ||
+                    STATE.gameMode === 'casin' ||
+                    STATE.gameMode === 'pool' ||
+                    STATE.gameMode === 'pool9' ||
+                    STATE.gameMode === 'clases' ||
+                    (STATE.gameMode === 'trucos' && STATE.trickTryMode);
+                return (
+                    isPlayable &&
+                    !STATE.waitingModeSelect &&
+                    !STATE.shotInProgress &&
+                    !STATE.trickDemoRunning &&
+                    !STATE.isInstantReplay &&
+                    !STATE.poolBallInHand &&
+                    !STATE.poolGameOver &&
+                    !matchWinnerShown &&
+                    STATE.currentTurn === 'player'
+                );
+            }
+
+            // 1. Intercept canvas touch events in capture phase: 1-finger drag aims smoothly without firing
+            let touchAiming = false;
+            let lastTouchX = null;
+            let lastTouchY = null;
+
+            canvas.addEventListener('touchstart', (e) => {
+                if (STATE.waitingModeSelect || STATE.gameMode === 'trucos') return;
+                if (e.touches.length !== 1) return;
+                const touch = e.touches[0];
+                const rect = canvas.getBoundingClientRect();
+                const mx = (touch.clientX - rect.left) * (canvas.width / rect.width);
+                const my = (touch.clientY - rect.top) * (canvas.height / rect.height);
+
+                // Ball-in-hand placement in Pool mode
+                if (typeof isPoolMode === 'function' && isPoolMode() && STATE.poolBallInHand && STATE.currentTurn === 'player' && !STATE.shotInProgress) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
+                    if (cue && typeof clampBallToFelt === 'function') clampBallToFelt(cue, mx, my);
+                    STATE.poolBallInHand = false;
+                    if (typeof setStatus === 'function') setStatus('🎱 Bola blanca colocada. Apuntá con el dedo y usá la barra de la derecha para tirar.');
+                    return;
+                }
+
+                // Allow ball dragging in Clases mode
+                if (STATE.gameMode === 'clases' && !STATE.shotInProgress && typeof findBallAtPoint === 'function') {
+                    const hitBall = findBallAtPoint(mx, my);
+                    if (hitBall) return; // Let main.js handle ball dragging
+                }
+
+                if (!canTouchShootNow()) return;
+
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                touchAiming = true;
+                lastTouchX = mx;
+                lastTouchY = my;
+
+                if (STATE.arrimeActive) {
+                    STATE.aimAngle = Math.PI;
+                    return;
+                }
+                const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
+                if (cue && Math.hypot(cue.x - mx, cue.y - my) > cue.r + 14) {
+                    STATE.aimAngle = Math.atan2(cue.y - my, cue.x - mx);
+                }
+            }, { capture: true, passive: false });
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (!touchAiming || e.touches.length !== 1) return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (STATE.arrimeActive) {
+                    STATE.aimAngle = Math.PI;
+                    return;
+                }
+                const touch = e.touches[0];
+                const rect = canvas.getBoundingClientRect();
+                const mx = (touch.clientX - rect.left) * (canvas.width / rect.width);
+                const my = (touch.clientY - rect.top) * (canvas.height / rect.height);
+                const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
+                if (cue && Math.hypot(cue.x - mx, cue.y - my) > cue.r + 14) {
+                    const targetAngle = Math.atan2(cue.y - my, cue.x - mx);
+                    let diff = targetAngle - STATE.aimAngle;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    STATE.aimAngle += diff * 0.35;
+                }
+                lastTouchX = mx;
+                lastTouchY = my;
+            }, { capture: true, passive: false });
+
+            canvas.addEventListener('touchend', (e) => {
+                if (!touchAiming) return;
+                e.stopImmediatePropagation();
+                touchAiming = false;
+                lastTouchX = null;
+                lastTouchY = null;
+            }, { capture: true });
+
+            // 2. Fine-aim thumb buttons (hold to nudge continuously)
+            let fineAimTimer = null;
+            function startFineAim(dir) {
+                if (fineAimTimer) clearInterval(fineAimTimer);
+                if (!canTouchShootNow() || STATE.arrimeActive) return;
+                STATE.aimAngle += dir * 0.0035;
+                fineAimTimer = setInterval(() => {
+                    if (!canTouchShootNow() || STATE.arrimeActive) {
+                        clearInterval(fineAimTimer);
+                        fineAimTimer = null;
+                        return;
+                    }
+                    STATE.aimAngle += dir * 0.0035;
+                }, 45);
+            }
+            function stopFineAim() {
+                if (fineAimTimer) { clearInterval(fineAimTimer); fineAimTimer = null; }
+            }
+            [['touchstart', -1, tfaLeft], ['touchstart', 1, tfaRight]].forEach(([ev, dir, el]) => {
+                if (!el) return;
+                el.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); startFineAim(dir); }, { passive: false });
+                el.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); stopFineAim(); }, { passive: false });
+                el.addEventListener('touchcancel', stopFineAim);
+            });
+
+            // 3. Vertical Pull-Back Power Bar (drag down to charge, release to shoot, drag back to top to cancel)
+            let touchPowerDragging = false;
+            let touchPowerRatio = 0;
+
+            function updateTouchPowerVisual(ratio) {
+                touchPowerRatio = Math.max(0, Math.min(1, ratio));
+                const pct = Math.round(touchPowerRatio * 100);
+                tpFill.style.height = pct + '%';
+                const maxKnobTop = Math.max(4, tpTrack.clientHeight - 32);
+                tpKnob.style.top = (4 + touchPowerRatio * (maxKnobTop - 4)) + 'px';
+                tpPct.textContent = pct > 3 ? (pct + '%') : 'TIRAR';
+                STATE.power = touchPowerRatio * (STATE.maxPower || 24);
+                const mainFill = document.getElementById('power-fill');
+                if (mainFill) mainFill.style.width = pct + '%';
+            }
+
+            tpTrack.addEventListener('touchstart', (e) => {
+                if (!canTouchShootNow()) return;
+                e.preventDefault();
+                e.stopPropagation();
+                touchPowerDragging = true;
+                STATE.aimLocked = true;
+                STATE.isCharging = false; // Manual slider controls power directly
+                const rect = tpTrack.getBoundingClientRect();
+                const ratio = (e.touches[0].clientY - rect.top) / rect.height;
+                updateTouchPowerVisual(ratio);
+            }, { passive: false });
+
+            tpTrack.addEventListener('touchmove', (e) => {
+                if (!touchPowerDragging || !e.touches.length) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const rect = tpTrack.getBoundingClientRect();
+                const ratio = (e.touches[0].clientY - rect.top) / rect.height;
+                updateTouchPowerVisual(ratio);
+            }, { passive: false });
+
+            function finishTouchPower(cancel) {
+                if (!touchPowerDragging) return;
+                touchPowerDragging = false;
+                STATE.aimLocked = false;
+                const finalPower = STATE.power;
+                const shouldShoot = !cancel && touchPowerRatio >= 0.04 && canTouchShootNow();
+                updateTouchPowerVisual(0);
+                if (shouldShoot && typeof executeShot === 'function') {
+                    executeShot(finalPower, STATE.aimAngle, STATE.spinX, STATE.spinY);
+                } else if (typeof setStatus === 'function') {
+                    setStatus('Tiro cancelado. Apuntá y tirá desde la barra derecha.');
+                }
+            }
+
+            tpTrack.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); finishTouchPower(false); }, { passive: false });
+            tpTrack.addEventListener('touchcancel', () => finishTouchPower(true));
+
+            setInterval(() => {
+                const show = canTouchShootNow();
+                tpWrap.style.display = show ? 'flex' : 'none';
+                tfaWrap.style.display = (show && !STATE.arrimeActive) ? 'flex' : 'none';
+            }, 200);
+        }
 
         if (vcrGroup) {
             vcrGroup.appendChild(stakesBtn);
