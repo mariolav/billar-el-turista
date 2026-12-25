@@ -7388,6 +7388,311 @@
             document.body.appendChild(rulesBtn);
             document.body.appendChild(fsBtn);
         }
+
+        // =========================================================
+        // 22. ASUS ROG XBOX ALLY X / XBOX CONTROLLER SUPPORT (GAMEPAD API)
+        //     - Right Stick: Aim cue | LT / RT: Fine aim Left / Right
+        //     - Left Stick: Efecto (Spin) | B or L3: Center Spin
+        //     - D-Pad Up / Down: Elevación (Massé)
+        //     - LB / RB: Switch game mode (Carambola, Casín, Bola 8, Bola 9, Clases, Trucos)
+        //     - Hold A: Charge power, Release A: Shoot (also confirms Start/Winner/Arrime)
+        //     - X: Cancel shot while charging (or close open modal)
+        //     - View (Back): Toggle ⚙️ Ajustes | Menu (Start): Pause / Resume
+        // =========================================================
+        (function initXboxControllerSupport() {
+            if (!('getGamepads' in navigator)) return;
+
+            const MODE_ORDER = ['carambola', 'casin', 'pool', 'pool9', 'clases', 'trucos'];
+            let gpConnected = false;
+            let gpCharging = false;
+            let gpChargeDir = 1;
+            let gpShotCancelled = false;
+            let prevBtns = {};
+            let lastFrameTime = performance.now();
+
+            function isBtnPressed(gp, idx) {
+                const b = gp.buttons && gp.buttons[idx];
+                return !!(b && (b.pressed || b.value > 0.5));
+            }
+            function justPressed(gp, idx) {
+                return isBtnPressed(gp, idx) && !prevBtns[idx];
+            }
+            function justReleased(gp, idx) {
+                return !isBtnPressed(gp, idx) && !!prevBtns[idx];
+            }
+            function applyDeadzone(val, dz) {
+                if (Math.abs(val) < dz) return 0;
+                const sign = val < 0 ? -1 : 1;
+                return sign * ((Math.abs(val) - dz) / (1 - dz));
+            }
+
+            function canGpShootNow() {
+                const isPlayable =
+                    STATE.gameMode === 'carambola' ||
+                    STATE.gameMode === 'casin' ||
+                    STATE.gameMode === 'pool' ||
+                    STATE.gameMode === 'pool9' ||
+                    STATE.gameMode === 'clases' ||
+                    (STATE.gameMode === 'trucos' && STATE.trickTryMode);
+                return (
+                    isPlayable &&
+                    !playLocked &&
+                    !STATE.waitingModeSelect &&
+                    !STATE.shotInProgress &&
+                    !STATE.trickDemoRunning &&
+                    !STATE.isInstantReplay &&
+                    !STATE.poolBallInHand &&
+                    !STATE.poolGameOver &&
+                    !STATE.isPaused &&
+                    !matchWinnerShown &&
+                    STATE.currentTurn === 'player'
+                );
+            }
+
+            function closeAnyOpenModal() {
+                const overlays = [
+                    'bt-settings-overlay',
+                    'bt-rules-overlay',
+                    'bt-bar-menu-overlay',
+                    'bt-voice-overlay',
+                    'bt-log-overlay'
+                ];
+                let closed = false;
+                overlays.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el && el.style.display === 'flex') {
+                        el.style.display = 'none';
+                        closed = true;
+                    }
+                });
+                return closed;
+            }
+
+            function anyModalOpen() {
+                return ['bt-settings-overlay', 'bt-rules-overlay', 'bt-bar-menu-overlay', 'bt-voice-overlay', 'bt-log-overlay']
+                    .some(id => {
+                        const el = document.getElementById(id);
+                        return el && el.style.display === 'flex';
+                    });
+            }
+
+            function cycleGameMode(dir) {
+                const curIdx = MODE_ORDER.indexOf(STATE.gameMode);
+                const nextIdx = (curIdx === -1) ? 0 : (curIdx + dir + MODE_ORDER.length) % MODE_ORDER.length;
+                const nextMode = MODE_ORDER[nextIdx];
+                STATE.waitingModeSelect = false;
+                if (typeof setMode === 'function') {
+                    setMode(nextMode);
+                    if (nextMode === 'carambola' || nextMode === 'casin') {
+                        setTimeout(() => startNewMatchBySetting(), 140);
+                    }
+                }
+            }
+
+            window.addEventListener('gamepadconnected', (e) => {
+                gpConnected = true;
+                if (typeof setStatus === 'function') {
+                    setStatus(`🎮 Control conectado (${e.gamepad.id.slice(0, 28)}) — Stick Der: Apuntar | Izq: Efecto | LT/RT: Fino | A: Tirar | X: Cancelar`);
+                }
+            });
+            window.addEventListener('gamepaddisconnected', () => {
+                gpConnected = false;
+                gpCharging = false;
+                STATE.isCharging = false;
+            });
+
+            function pollGamepad(now) {
+                const dt = Math.min(0.05, Math.max(0.004, (now - lastFrameTime) / 1000));
+                lastFrameTime = now;
+
+                const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+                let gp = null;
+                for (let i = 0; i < pads.length; i++) {
+                    if (pads[i] && pads[i].connected) { gp = pads[i]; break; }
+                }
+
+                if (gp) {
+                    if (!gpConnected) {
+                        gpConnected = true;
+                        if (typeof setStatus === 'function') {
+                            setStatus('🎮 Control Xbox listo — Stick Der: Apuntar | Izq: Efecto | LT/RT: Fino | D-Pad: Elevación | A: Tirar | X: Cancelar');
+                        }
+                    }
+
+                    // 1. Start Gate / Winner / Arrime quick confirm with A (0)
+                    if (playLocked) {
+                        if (justPressed(gp, 0)) {
+                            const enterBtn = document.getElementById('bt-enter-fs') || document.getElementById('bt-skip-fs');
+                            if (enterBtn) enterBtn.click();
+                        }
+                    } else if (arrimeOverlay && arrimeOverlay.style.display === 'flex') {
+                        if (justPressed(gp, 0)) {
+                            const btn = document.getElementById('bt-arrime-p1') || document.getElementById('bt-arrime-go');
+                            if (btn) btn.click();
+                        } else if (justPressed(gp, 1)) {
+                            const btn = document.getElementById('bt-arrime-ai');
+                            if (btn) btn.click();
+                        }
+                    } else if (winnerOverlay && winnerOverlay.style.display === 'flex') {
+                        if (justPressed(gp, 0)) {
+                            const btn = document.getElementById('bt-winner-restart');
+                            if (btn) btn.click();
+                        }
+                    } else if (anyModalOpen()) {
+                        // Close modal with B (1), X (2), or View (8)
+                        if (justPressed(gp, 1) || justPressed(gp, 2) || justPressed(gp, 8)) {
+                            closeAnyOpenModal();
+                        }
+                    } else {
+                        // 2. View / Back (8) -> Toggle ⚙️ Ajustes
+                        if (justPressed(gp, 8)) {
+                            settingsBtn.click();
+                        }
+
+                        // 3. Menu / Start (9) -> Pause / Resume
+                        if (justPressed(gp, 9)) {
+                            STATE.isPaused = !STATE.isPaused;
+                            if (typeof setStatus === 'function') {
+                                setStatus(STATE.isPaused ? '⏸ PAUSA (Start para seguir)' : '▶ Reanudado');
+                            }
+                        }
+
+                        // 4. LB (4) / RB (5) -> Cycle game modes in top menu
+                        if (!gpCharging && !STATE.shotInProgress) {
+                            if (justPressed(gp, 4)) cycleGameMode(-1);
+                            if (justPressed(gp, 5)) cycleGameMode(1);
+                        }
+
+                        // 5. Pool Ball-in-Hand placement with Left Stick + A
+                        if (typeof isPoolMode === 'function' && isPoolMode() && STATE.poolBallInHand && STATE.currentTurn === 'player' && !STATE.shotInProgress) {
+                            const lx = applyDeadzone(gp.axes[0] || 0, 0.16);
+                            const ly = applyDeadzone(gp.axes[1] || 0, 0.16);
+                            const cue = (typeof getActiveCueBall === 'function') ? getActiveCueBall() : STATE.balls[0];
+                            if (cue && (lx !== 0 || ly !== 0) && typeof clampBallToFelt === 'function') {
+                                clampBallToFelt(cue, cue.x + lx * 320 * dt, cue.y + ly * 320 * dt);
+                            }
+                            if (justPressed(gp, 0)) {
+                                STATE.poolBallInHand = false;
+                                if (typeof setStatus === 'function') setStatus('🎱 Bola blanca colocada. Apuntá con Stick Der y mantené A para tirar.');
+                            }
+                        } else if (canGpShootNow()) {
+                            // 6. Right Stick (axes 2) -> Aim cue smoothly
+                            if (!STATE.arrimeActive && !gpCharging) {
+                                const rx = applyDeadzone(gp.axes[2] || 0, 0.14);
+                                if (rx !== 0) {
+                                    // Non-linear response curve for smooth precision
+                                    const curved = Math.sign(rx) * Math.pow(Math.abs(rx), 1.6);
+                                    STATE.aimAngle += curved * 1.9 * dt;
+                                }
+
+                                // 7. LT (6) / RT (7) -> Fine aim Left / Right
+                                const ltVal = (gp.buttons[6] && gp.buttons[6].value) || 0;
+                                const rtVal = (gp.buttons[7] && gp.buttons[7].value) || 0;
+                                if (ltVal > 0.08) STATE.aimAngle -= ltVal * 0.28 * dt;
+                                if (rtVal > 0.08) STATE.aimAngle += rtVal * 0.28 * dt;
+
+                                // D-Pad Left (14) / Right (15) -> Ultra-fine aim nudge
+                                if (isBtnPressed(gp, 14)) STATE.aimAngle -= 0.12 * dt;
+                                if (isBtnPressed(gp, 15)) STATE.aimAngle += 0.12 * dt;
+                            }
+
+                            // 8. Left Stick (axes 0, 1) -> Efecto (Spin)
+                            const lx = applyDeadzone(gp.axes[0] || 0, 0.16);
+                            const ly = applyDeadzone(gp.axes[1] || 0, 0.16);
+                            if (lx !== 0 || ly !== 0) {
+                                let sx = (STATE.spinX || 0) + lx * 1.45 * dt;
+                                let sy = (STATE.spinY || 0) - ly * 1.45 * dt; // Stick up = Corrido (Alto)
+                                const dist = Math.hypot(sx, sy);
+                                if (dist > 0.9) {
+                                    sx = (sx / dist) * 0.9;
+                                    sy = (sy / dist) * 0.9;
+                                }
+                                STATE.spinX = sx;
+                                STATE.spinY = sy;
+                                if (typeof updateSpinUI === 'function') updateSpinUI();
+                            }
+
+                            // B (1) or L3 (10) -> Center Spin
+                            if (justPressed(gp, 1) || justPressed(gp, 10)) {
+                                STATE.spinX = 0;
+                                STATE.spinY = 0;
+                                if (typeof updateSpinUI === 'function') updateSpinUI();
+                            }
+
+                            // 9. D-Pad Up (12) / Down (13) -> Elevación (Massé)
+                            if (justPressed(gp, 12)) {
+                                STATE.cueElevation = Math.min(80, (STATE.cueElevation || 0) + 5);
+                                syncElevationUI();
+                            }
+                            if (justPressed(gp, 13)) {
+                                STATE.cueElevation = Math.max(0, (STATE.cueElevation || 0) - 5);
+                                syncElevationUI();
+                            }
+
+                            // 10. Hold A (0) to charge power, Release A to shoot, X (2) to cancel
+                            if (justPressed(gp, 0)) {
+                                gpCharging = true;
+                                gpShotCancelled = false;
+                                gpChargeDir = 1;
+                                STATE.isCharging = true;
+                                STATE.power = 0.8;
+                            }
+
+                            if (gpCharging) {
+                                // X (2) cancels the charging shot immediately
+                                if (justPressed(gp, 2)) {
+                                    gpCharging = false;
+                                    gpShotCancelled = true;
+                                    STATE.isCharging = false;
+                                    STATE.power = 0;
+                                    const pf = document.getElementById('power-fill');
+                                    if (pf) pf.style.width = '0%';
+                                    if (typeof setStatus === 'function') setStatus('❌ Tiro cancelado (X).');
+                                } else if (isBtnPressed(gp, 0)) {
+                                    const maxP = STATE.maxPower || 24;
+                                    STATE.power += gpChargeDir * (maxP * 0.85) * dt;
+                                    if (STATE.power >= maxP) {
+                                        STATE.power = maxP;
+                                        gpChargeDir = -1;
+                                    } else if (STATE.power <= 0.8) {
+                                        STATE.power = 0.8;
+                                        gpChargeDir = 1;
+                                    }
+                                    const pf = document.getElementById('power-fill');
+                                    if (pf) pf.style.width = Math.round((STATE.power / maxP) * 100) + '%';
+                                } else if (justReleased(gp, 0)) {
+                                    const finalPower = STATE.power;
+                                    gpCharging = false;
+                                    STATE.isCharging = false;
+                                    STATE.power = 0;
+                                    const pf = document.getElementById('power-fill');
+                                    if (pf) pf.style.width = '0%';
+                                    if (!gpShotCancelled && finalPower >= 0.8 && typeof executeShot === 'function') {
+                                        executeShot(finalPower, STATE.aimAngle, STATE.spinX, STATE.spinY);
+                                    }
+                                }
+                            }
+                        } else if (gpCharging) {
+                            gpCharging = false;
+                            STATE.isCharging = false;
+                            STATE.power = 0;
+                        }
+                    }
+
+                    // Snapshot button states for edge detection next frame
+                    const nextBtns = {};
+                    for (let b = 0; b < (gp.buttons ? gp.buttons.length : 0); b++) {
+                        nextBtns[b] = isBtnPressed(gp, b);
+                    }
+                    prevBtns = nextBtns;
+                }
+
+                requestAnimationFrame(pollGamepad);
+            }
+
+            requestAnimationFrame(pollGamepad);
+        })();
+
     }
 
     if (document.readyState === 'loading') {
