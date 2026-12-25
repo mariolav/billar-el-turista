@@ -7389,6 +7389,35 @@
             document.body.appendChild(fsBtn);
         }
 
+
+        // 21.5 SHOW SKILL % IN "SOS:" DROPDOWN + LONGER LASER AIM
+        if (typeof window.populatePlayerSelect === 'function' && !window.populatePlayerSelect._pctWrapped) {
+            window.populatePlayerSelect = function () {
+                const sel = document.getElementById('player-select');
+                if (!sel || !Array.isArray(STATE.opponents)) return;
+                sel.innerHTML = STATE.opponents
+                    .map(p => `<option value="${p.name}">Sos: ${p.name} (${p.skill}%)</option>`)
+                    .join('');
+                sel.value = STATE.playerName;
+            };
+            window.populatePlayerSelect._pctWrapped = true;
+            window.populatePlayerSelect();
+        }
+
+        if (typeof window.getPlayerLaserMaxDist === 'function' && !window.getPlayerLaserMaxDist._longWrapped) {
+            window.getPlayerLaserMaxDist = function () {
+                return 1400; // Full-table laser length regardless of skill %
+            };
+            window.getPlayerLaserMaxDist._longWrapped = true;
+        }
+        if (typeof window.getLaserGuideScale === 'function' && !window.getLaserGuideScale._longWrapped) {
+            const origGuideScale = window.getLaserGuideScale;
+            window.getLaserGuideScale = function () {
+                return Math.max(1.35, origGuideScale() * 1.45);
+            };
+            window.getLaserGuideScale._longWrapped = true;
+        }
+
         // =========================================================
         // 22. ASUS ROG XBOX ALLY X / XBOX CONTROLLER SUPPORT (GAMEPAD API)
         //     - Right Stick: Aim cue | LT / RT: Fine aim Left / Right
@@ -7476,17 +7505,76 @@
                     });
             }
 
-            function cycleGameMode(dir) {
-                const curIdx = MODE_ORDER.indexOf(STATE.gameMode);
-                const nextIdx = (curIdx === -1) ? 0 : (curIdx + dir + MODE_ORDER.length) % MODE_ORDER.length;
-                const nextMode = MODE_ORDER[nextIdx];
-                STATE.waitingModeSelect = false;
-                if (typeof setMode === 'function') {
-                    setMode(nextMode);
-                    if (nextMode === 'carambola' || nextMode === 'casin') {
-                        setTimeout(() => startNewMatchBySetting(), 140);
-                    }
+            // Header Menu Navigation with LB / RB + Y to confirm
+            const gpMenuStyle = document.createElement('style');
+            gpMenuStyle.textContent = `
+                .bt-gp-focus {
+                    outline: 2.5px solid #7dff9b !important;
+                    outline-offset: 1px !important;
+                    box-shadow: 0 0 12px rgba(125, 255, 155, 0.9), 0 0 20px rgba(245, 210, 122, 0.6) !important;
+                    transform: scale(1.06);
+                    position: relative;
+                    z-index: 1260;
                 }
+            `;
+            document.head.appendChild(gpMenuStyle);
+
+            let gpMenuEl = null;
+
+            function getVisibleHeaderItems() {
+                const hdr = document.querySelector('header');
+                if (!hdr) return [];
+                return Array.from(hdr.querySelectorAll('button, select')).filter(el => {
+                    const st = window.getComputedStyle(el);
+                    return st.display !== 'none' && st.visibility !== 'hidden' && el.offsetWidth > 0 && el.offsetHeight > 0;
+                });
+            }
+
+            function clearGpMenuFocus() {
+                if (gpMenuEl) {
+                    gpMenuEl.classList.remove('bt-gp-focus');
+                    gpMenuEl = null;
+                }
+            }
+
+            function moveGpMenuFocus(dir) {
+                const items = getVisibleHeaderItems();
+                if (!items.length) return;
+                let idx = gpMenuEl ? items.indexOf(gpMenuEl) : -1;
+                if (idx === -1) {
+                    idx = dir > 0 ? 0 : items.length - 1;
+                } else {
+                    idx = (idx + dir + items.length) % items.length;
+                }
+                clearGpMenuFocus();
+                gpMenuEl = items[idx];
+                gpMenuEl.classList.add('bt-gp-focus');
+                if (gpMenuEl.scrollIntoView) {
+                    gpMenuEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                }
+                const label = (gpMenuEl.tagName === 'SELECT' && gpMenuEl.selectedOptions[0])
+                    ? gpMenuEl.selectedOptions[0].textContent.trim()
+                    : (gpMenuEl.textContent || gpMenuEl.title || '').trim();
+                if (typeof setStatus === 'function') {
+                    setStatus(`🎮 Menú: [ ${label} ] — Presioná Y para elegir (LB/RB para mover)`);
+                }
+            }
+
+            function activateGpMenuFocus() {
+                if (!gpMenuEl) return false;
+                const el = gpMenuEl;
+                if (el.tagName === 'SELECT') {
+                    if (el.options && el.options.length > 0) {
+                        el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                        const optTxt = el.options[el.selectedIndex] ? el.options[el.selectedIndex].textContent.trim() : '';
+                        if (typeof setStatus === 'function') setStatus(`🎮 Elegido: ${optTxt} (Y para siguiente)`);
+                    }
+                    return true;
+                }
+                clearGpMenuFocus();
+                el.click();
+                return true;
             }
 
             window.addEventListener('gamepadconnected', (e) => {
@@ -7557,10 +7645,16 @@
                             }
                         }
 
-                        // 4. LB (4) / RB (5) -> Cycle game modes in top menu
+                        // 4. LB (4) / RB (5) -> Move highlight in top menu | Y (3) -> Confirm/Select
                         if (!gpCharging && !STATE.shotInProgress) {
-                            if (justPressed(gp, 4)) cycleGameMode(-1);
-                            if (justPressed(gp, 5)) cycleGameMode(1);
+                            if (justPressed(gp, 4)) moveGpMenuFocus(-1);
+                            if (justPressed(gp, 5)) moveGpMenuFocus(1);
+                            if (gpMenuEl && justPressed(gp, 3)) {
+                                activateGpMenuFocus();
+                            }
+                            if (gpMenuEl && (justPressed(gp, 1) || justPressed(gp, 2))) {
+                                clearGpMenuFocus();
+                            }
                         }
 
                         // 5. Pool Ball-in-Hand placement with Left Stick + A
@@ -7631,6 +7725,7 @@
 
                             // 10. Hold A (0) to charge power, Release A to shoot, X (2) to cancel
                             if (justPressed(gp, 0)) {
+                                clearGpMenuFocus();
                                 gpCharging = true;
                                 gpShotCancelled = false;
                                 gpChargeDir = 1;
