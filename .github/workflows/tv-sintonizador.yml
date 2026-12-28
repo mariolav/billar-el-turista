@@ -30,15 +30,19 @@ jobs:
           from concurrent.futures import ThreadPoolExecutor, as_completed
 
           FEEDS = [
-              ("🇺🇾 Uruguay",   "https://iptv-org.github.io/iptv/countries/uy.m3u", None),
-              ("🇦🇷 Argentina", "https://iptv-org.github.io/iptv/countries/ar.m3u", None),
-              ("🇲🇽 México",    "https://iptv-org.github.io/iptv/countries/mx.m3u", None),
-              ("🇨🇦 Canadá",    "https://iptv-org.github.io/iptv/countries/ca.m3u", None),
-              ("📺 USA PBS",   "https://iptv-org.github.io/iptv/countries/us.m3u", "pbs_only"),
-              ("🇺🇸 USA",       "https://iptv-org.github.io/iptv/countries/us.m3u", "us_other"),
-              ("⚽ Deportes",   "https://iptv-org.github.io/iptv/categories/sports.m3u", None),
-              ("📰 Noticias",   "https://iptv-org.github.io/iptv/categories/news.m3u", None),
+              ("🇺🇾 Uruguay",      "https://iptv-org.github.io/iptv/countries/uy.m3u", None),
+              ("🇦🇷 Argentina",    "https://iptv-org.github.io/iptv/countries/ar.m3u", None),
+              ("🇲🇽 México",       "https://iptv-org.github.io/iptv/countries/mx.m3u", None),
+              ("🇨🇦 Canadá",       "https://iptv-org.github.io/iptv/countries/ca.m3u", None),
+              ("📺 USA PBS",      "https://iptv-org.github.io/iptv/countries/us.m3u", "pbs_only"),
+              ("🇺🇸 USA",          "https://iptv-org.github.io/iptv/countries/us.m3u", "us_other"),
+              ("⚽ Deportes",      "https://iptv-org.github.io/iptv/categories/sports.m3u", None),
+              ("📰 Noticias (ES)", "https://iptv-org.github.io/iptv/categories/news.m3u", "spa_only"),
+              ("📰 News (EN)",     "https://iptv-org.github.io/iptv/categories/news.m3u", "eng_only"),
           ]
+
+          ENG_LANG_URL = "https://iptv-org.github.io/iptv/languages/eng.m3u"
+          SPA_LANG_URL = "https://iptv-org.github.io/iptv/languages/spa.m3u"
 
           HEADERS = {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -48,6 +52,18 @@ jobs:
               req = urllib.request.Request(url, headers=HEADERS)
               with urllib.request.urlopen(req, timeout=timeout) as resp:
                   return resp.read().decode("utf-8", errors="replace")
+
+          def load_url_set(url):
+              urls = set()
+              try:
+                  txt = fetch_text(url)
+                  for raw in txt.splitlines():
+                      s = raw.strip()
+                      if s and not s.startswith("#") and s.lower().startswith("https://"):
+                          urls.add(s)
+              except Exception as e:
+                  print(f"Warning: could not load {url}: {e}")
+              return urls
 
           def parse_m3u(text, group_label, mode=None):
               items = []
@@ -63,12 +79,16 @@ jobs:
                   elif not line.startswith("#") and line.lower().startswith("https://"):
                       name = pending_name or "Canal"
                       pending_name = ""
-                      if re.search(r"\[\s*(geo-blocked|not 24/7)\s*\]", name, re.I):
+                      if re.search(r"\[\s*(geo-blocked\vert{}not 24/7)\s*\]", name, re.I):
                           continue
                       is_pbs = bool(re.search(r"\bpbs\b", name, re.I))
                       if mode == "pbs_only" and not is_pbs:
                           continue
                       if mode == "us_other" and is_pbs:
+                          continue
+                      if mode == "spa_only" and spa_urls and line not in spa_urls:
+                          continue
+                      if mode == "eng_only" and eng_urls and line not in eng_urls:
                           continue
                       items.append((group_label, name, line))
               return items
@@ -87,7 +107,12 @@ jobs:
               except Exception:
                   return None
 
-          # Cache fetched feeds so us.m3u is only downloaded once
+          # Build separate Spanish & English URL sets for Noticias (ES) and News (EN)
+          spa_urls = load_url_set(SPA_LANG_URL)
+          eng_urls = load_url_set(ENG_LANG_URL)
+          print(f"Loaded {len(spa_urls)} Spanish and {len(eng_urls)} English stream URLs")
+
+          # Cache fetched feeds so us.m3u and news.m3u are only downloaded once
           feed_cache = {}
           candidates = []
           seen_urls = set()
@@ -97,58 +122,13 @@ jobs:
                   if url not in feed_cache:
                       feed_cache[url] = fetch_text(url)
                   parsed = parse_m3u(feed_cache[url], group_label, mode)
-                  # Cap very large general feeds (like USA non-PBS or global News) so the scan stays fast
+                  # Cap very large general feeds so the scan stays fast
                   if mode == "us_other":
                       parsed = parsed[:180]
-                  elif group_label == "📰 Noticias":
-                      parsed = parsed[:150]
+                  elif mode in ("spa_only", "eng_only"):
+                      parsed = parsed[:120]
                   for item in parsed:
                       if item[2] not in seen_urls:
                           seen_urls.add(item[2])
                           candidates.append(item)
-                  print(f"Loaded {len(parsed)} candidates for {group_label}")
-              except Exception as e:
-                  print(f"Failed to load {group_label}: {e}")
-
-          print(f"Total unique candidates to scan: {len(candidates)}")
-
-          working = []
-          with ThreadPoolExecutor(max_workers=25) as ex:
-              futures = [ex.submit(check_stream, item) for item in candidates]
-              for fut in as_completed(futures):
-                  res = fut.result()
-                  if res:
-                      working.append(res)
-
-          # Preserve group order, then sort alphabetically by channel name
-          group_rank = {g[0]: i for i, g in enumerate(FEEDS)}
-          working.sort(key=lambda x: (group_rank.get(x[0], 99), x[1].lower()))
-
-          print(f"Working channels found: {len(working)}")
-
-          # Write to public/audio/tv_channels.m3u if public/ exists, else audio/tv_channels.m3u
-          out_path = "public/audio/tv_channels.m3u" if os.path.isdir("public") else "audio/tv_channels.m3u"
-          os.makedirs(os.path.dirname(out_path), exist_ok=True)
-
-          with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-              f.write("#EXTM3U\n")
-              for group_label, name, url in working:
-                  safe_name = name.replace("\n", " ").replace("\r", " ").strip()
-                  f.write(f'#EXTINF:-1 group-title="{group_label}",{safe_name}\n')
-                  f.write(f"{url}\n")
-
-          print(f"Saved {len(working)} channels to {out_path}")
-          EOF
-
-      - name: Commit and push updated M3U
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "Update scanned TV channels (UY, AR, MX, CA, USA/PBS, Sports, News)"
-            git pull --rebase
-            git push
-          else
-            echo "No changes to commit."
-          fi
+                  print(f"Loaded {len(parsed)}
