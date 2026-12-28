@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: tv-sintonizador
+  cancel-in-progress: false
+
 jobs:
   scan-tv:
     runs-on: ubuntu-latest
