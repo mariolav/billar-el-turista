@@ -83,7 +83,7 @@ jobs:
                   elif not line.startswith("#") and line.lower().startswith("https://"):
                       name = pending_name or "Canal"
                       pending_name = ""
-                      if re.search(r"\[\s*(geo-blocked\vert{}not 24/7)\s*\]", name, re.I):
+                      if re.search(r"\[\s*(geo-blocked|not 24/7)\s*\]", name, re.I):
                           continue
                       is_pbs = bool(re.search(r"\bpbs\b", name, re.I))
                       if mode == "pbs_only" and not is_pbs:
@@ -126,7 +126,6 @@ jobs:
                   if url not in feed_cache:
                       feed_cache[url] = fetch_text(url)
                   parsed = parse_m3u(feed_cache[url], group_label, mode)
-                  # Cap very large general feeds so the scan stays fast
                   if mode == "us_other":
                       parsed = parsed[:180]
                   elif mode in ("spa_only", "eng_only"):
@@ -135,4 +134,49 @@ jobs:
                       if item[2] not in seen_urls:
                           seen_urls.add(item[2])
                           candidates.append(item)
-                  print(f"Loaded {len(parsed)}
+                  print(f"Loaded {len(parsed)} candidates for {group_label}")
+              except Exception as e:
+                  print(f"Failed to load {group_label}: {e}")
+
+          print(f"Total unique candidates to scan: {len(candidates)}")
+
+          working = []
+          with ThreadPoolExecutor(max_workers=25) as ex:
+              futures = [ex.submit(check_stream, item) for item in candidates]
+              for fut in as_completed(futures):
+                  res = fut.result()
+                  if res:
+                      working.append(res)
+
+          # Preserve group order, then sort alphabetically by channel name
+          group_rank = {g[0]: i for i, g in enumerate(FEEDS)}
+          working.sort(key=lambda x: (group_rank.get(x[0], 99), x[1].lower()))
+
+          print(f"Working channels found: {len(working)}")
+
+          # Write to public/audio/tv_channels.m3u if public/ exists, else audio/tv_channels.m3u
+          out_path = "public/audio/tv_channels.m3u" if os.path.isdir("public") else "audio/tv_channels.m3u"
+          os.makedirs(os.path.dirname(out_path), exist_ok=True)
+
+          with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+              f.write("#EXTM3U\n")
+              for group_label, name, url in working:
+                  safe_name = name.replace("\n", " ").replace("\r", " ").strip()
+                  f.write(f'#EXTINF:-1 group-title="{group_label}",{safe_name}\n')
+                  f.write(f"{url}\n")
+
+          print(f"Saved {len(working)} channels to {out_path}")
+          EOF
+
+      - name: Commit and push updated M3U
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Update scanned TV channels (UY, AR, MX, CA, USA/PBS, Sports, Noticias ES, News EN)"
+            git pull --rebase
+            git push
+          else
+            echo "No changes to commit."
+          fi
